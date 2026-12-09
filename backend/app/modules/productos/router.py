@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 
 from app.core.database import get_db
+from app.core.cliente_config import ClienteConfig, get_cliente
 from app.core.dependencies import get_current_user
 from app.modules.productos.model import Producto
 from app.modules.productos.schemas import ProductoCreate, ProductoUpdate, ProductoOut, TipoArticulo
@@ -10,6 +11,16 @@ from app.modules.categorias.model import Categoria
 from app.modules.usuarios.model import Usuario
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
+
+
+def _validar_tipo_permitido(tipo: str, cliente: ClienteConfig) -> None:
+    """El modo de venta del cliente (clientes/<id>.yaml) limita los tipos de artículo."""
+    if tipo not in cliente.tipos_permitidos:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Este sistema está configurado para vender {cliente.modo_venta}: "
+                   f"no se pueden cargar artículos de tipo '{tipo}'",
+        )
 
 
 def _resolver_nombres_categoria(productos: List[Producto]) -> None:
@@ -73,13 +84,19 @@ def crear_producto(
     data: ProductoCreate,
     db: Session = Depends(get_db),
     _: Usuario = Depends(get_current_user),
+    cliente: ClienteConfig = Depends(get_cliente),
 ):
     if data.categoria_id:
         categoria = db.query(Categoria).filter(Categoria.id == str(data.categoria_id)).first()
         if not categoria:
             raise HTTPException(status_code=404, detail="Categoría no encontrada")
 
-    producto = Producto(**data.model_dump())
+    datos = data.model_dump()
+    if "tipo" not in data.model_fields_set:
+        datos["tipo"] = cliente.tipo_por_defecto
+    _validar_tipo_permitido(datos["tipo"], cliente)
+
+    producto = Producto(**datos)
     db.add(producto)
     db.commit()
     db.refresh(producto)
@@ -93,12 +110,15 @@ def actualizar_producto(
     data: ProductoUpdate,
     db: Session = Depends(get_db),
     _: Usuario = Depends(get_current_user),
+    cliente: ClienteConfig = Depends(get_cliente),
 ):
     producto = db.query(Producto).filter(Producto.id == producto_id).first()
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
 
     datos = data.model_dump(exclude_unset=True)
+    if datos.get("tipo"):
+        _validar_tipo_permitido(datos["tipo"], cliente)
     if datos.get("categoria_id"):
         categoria = db.query(Categoria).filter(Categoria.id == str(datos["categoria_id"])).first()
         if not categoria:
