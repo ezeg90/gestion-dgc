@@ -4,6 +4,7 @@ from typing import List
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.precios.model import ListaPrecios, ListaPreciosItem
 from app.modules.precios.schemas import (
     ListaPreciosCreate, ListaPreciosUpdate, ListaPreciosOut,
@@ -83,6 +84,14 @@ def set_precio(
         ListaPreciosItem.producto_id == str(data.producto_id),
     ).first()
 
+    precio_anterior = item.precio if item else None
+    registrar_evento(
+        db, "precio.cambio", "listas_precios", lista_id,
+        f"Precio en lista '{lista.nombre}': {precio_anterior} → {data.precio}",
+        {"lista_precios_id": lista_id, "producto_id": data.producto_id,
+         "antes": precio_anterior, "despues": data.precio},
+    )
+
     if item:
         item.precio = data.precio
     else:
@@ -112,5 +121,10 @@ def eliminar_precio(
     if not item:
         raise HTTPException(status_code=404, detail="Precio no encontrado")
 
+    registrar_evento(
+        db, "precio.baja", "listas_precios", lista_id,
+        "Producto quitado de la lista de precios",
+        {"lista_precios_id": lista_id, "producto_id": producto_id, "precio": item.precio},
+    )
     db.delete(item)
     db.commit()

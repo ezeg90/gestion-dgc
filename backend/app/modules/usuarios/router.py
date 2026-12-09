@@ -5,6 +5,7 @@ from typing import List
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.dependencies import get_current_user, require_admin
+from app.core.auditoria import registrar_evento, set_usuario_actual
 from app.modules.usuarios.model import Usuario
 from app.modules.usuarios.schemas import (
     UsuarioCreate, UsuarioUpdate, UsuarioOut, LoginRequest, TokenResponse
@@ -18,17 +19,26 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(Usuario).filter(Usuario.email == data.email).first()
 
     if not user or not verify_password(data.password, user.password_hash):
+        registrar_evento(db, "usuario.login_fallido", "usuarios", user.id if user else None,
+                         "Login fallido: email o contraseña incorrectos", usuario_email=data.email)
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email o contraseña incorrectos",
         )
     if not user.activo:
+        registrar_evento(db, "usuario.login_fallido", "usuarios", user.id,
+                         "Login rechazado: usuario inactivo", usuario_email=user.email)
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario inactivo",
         )
 
     token = create_access_token({"sub": str(user.id), "rol": user.rol})
+    set_usuario_actual(user)
+    registrar_evento(db, "usuario.login", "usuarios", user.id, "Inicio de sesión")
+    db.commit()
     return {"access_token": token, "usuario": user}
 
 

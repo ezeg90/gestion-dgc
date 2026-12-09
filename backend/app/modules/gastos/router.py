@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.gastos.model import Gasto, FormaPagoGasto, EstadoGasto, CategoriaGasto
 from app.modules.gastos.schemas import (
     GastoCreate, GastoUpdate, GastoResponse, ResumenGastos
@@ -214,6 +215,7 @@ def marcar_pagado(
     if g.estado != EstadoGasto.pendiente:
         raise HTTPException(400, f"El gasto está en estado '{g.estado.value}', no se puede marcar como pagado")
     g.estado = EstadoGasto.pagado
+    registrar_evento(db, "gasto.pago", "gastos", g.id, "Gasto marcado como pagado")
     db.commit()
     db.refresh(g)
     return GastoResponse(**_enrich_gasto(g, db))
@@ -231,6 +233,7 @@ def anular_gasto(
     if g.estado == EstadoGasto.anulado:
         raise HTTPException(400, "El gasto ya está anulado")
     g.estado = EstadoGasto.anulado
+    registrar_evento(db, "gasto.anulacion", "gastos", g.id, "Gasto anulado")
     db.commit()
     db.refresh(g)
     return GastoResponse(**_enrich_gasto(g, db))

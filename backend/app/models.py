@@ -18,3 +18,4 @@ from app.modules.proveedores.model import Proveedor, CuentaCorrienteProveedor, M
 from app.modules.gastos.model import Gasto  # noqa: F401
 from app.modules.config_negocio.model import ConfigNegocio  # noqa: F401
 from app.modules.presupuestos.model import Presupuesto, PresupuestoItem  # noqa: F401
+from app.modules.auditoria.model import Auditoria  # noqa: F401

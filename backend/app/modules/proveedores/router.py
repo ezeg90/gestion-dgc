@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.proveedores.model import (
     Proveedor, CuentaCorrienteProveedor, MovimientoCCProveedor,
     EstadoProveedor, TipoMovimientoProveedor
@@ -173,6 +174,8 @@ def registrar_pago(
     )
     cc.saldo_actual = float(cc.saldo_actual) - data.monto
     db.add(mov)
+    registrar_evento(db, "proveedor.pago", "proveedores", p.id,
+                     f"Pago a {p.nombre} por ${data.monto:,.2f}", {"monto": data.monto})
     db.commit()
     db.refresh(cc)
     d = {c.name: getattr(cc, c.name) for c in cc.__table__.columns}
@@ -204,6 +207,9 @@ def ajuste_manual(
     else:
         cc.saldo_actual = float(cc.saldo_actual) - data.monto
     db.add(mov)
+    registrar_evento(db, "proveedor.ajuste", "proveedores", p.id,
+                     f"Ajuste manual ({data.tipo.value}) de ${data.monto:,.2f} a {p.nombre}",
+                     {"tipo": data.tipo, "monto": data.monto})
     db.commit()
     db.refresh(cc)
     d = {c.name: getattr(cc, c.name) for c in cc.__table__.columns}
