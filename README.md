@@ -52,8 +52,12 @@ Al arrancar, el contenedor corre `python -m app.bootstrap` (migraciones con
 Alembic y admin inicial) y luego la API. Una base creada antes de las
 migraciones se marca en la revisión inicial sin tocar datos.
 
-- Panel web: `https://<servicio>/panel/` (la raíz redirige ahí).
-- Salud: `GET /health`. Configuración pública del cliente: `GET /api/v1/config-cliente/`.
+- Panel web: cada cliente usa el panel que sirve **su propia API** en
+  `https://<servicio-del-cliente>/panel/` (o su dominio). La raíz redirige ahí.
+  El panel toma la API del mismo origen y muestra el nombre del cliente de
+  `clientes/<id>.yaml`, así que no hay URLs fijas. La copia de GitHub Pages
+  queda solo para desarrollo: pide la URL de la API y recuerda la última.
+- Salud: `GET /health` (incluye la versión desplegada). Configuración pública del cliente: `GET /api/v1/config-cliente/`.
 - Alta de un cliente: copiar `clientes/_plantilla.yaml` como `clientes/<id>.yaml`.
 - Imagen: `ghcr.io/ezeg90/gestion-dgc:latest` (se publica en cada push a `main`).
 

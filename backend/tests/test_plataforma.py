@@ -12,7 +12,7 @@ from app.main import create_app
 def test_health():
     r = TestClient(create_app(ClienteConfig(id="demo"))).get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "version": "1.0.0", "cliente": "demo"}
+    assert r.json() == {"status": "ok", "version": "dev", "cliente": "demo"}
 
 
 def test_raiz_redirige_al_panel_y_el_panel_se_sirve():
@@ -22,6 +22,8 @@ def test_raiz_redirige_al_panel_y_el_panel_se_sirve():
     r = http.get("/panel/")
     assert r.status_code == 200
     assert "aplicarConfigCliente" in r.text
+    # Sin URL de un cliente fija: cada instancia usa su propio origen
+    assert "gestion-dgc-api" not in r.text
 
 
 def test_cors_por_variable_de_entorno(monkeypatch):
