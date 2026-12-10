@@ -59,7 +59,8 @@ migraciones se marca en la revisión inicial sin tocar datos.
   queda solo para desarrollo: pide la URL de la API y recuerda la última.
 - Salud: `GET /health` (incluye la versión desplegada). Configuración pública del cliente: `GET /api/v1/config-cliente/`.
 - Alta de un cliente: copiar `clientes/_plantilla.yaml` como `clientes/<id>.yaml`.
-- Imagen: `ghcr.io/ezeg90/gestion-dgc:latest` (se publica en cada push a `main`).
+- Imagen: `ghcr.io/ezeg90/gestion-dgc` (`sha-xxxxxxx` en cada push a `main`, `v1.2.3` con cada tag).
+- Alta, versiones, rollback y tablero de clientes: ver [operacion/README.md](operacion/README.md).
 
 ### Migraciones
 

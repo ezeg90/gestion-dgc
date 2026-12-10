@@ -1,0 +1,80 @@
+name: Deploy a clientes
+
+# Despliega una versión ya publicada en GHCR a uno, varios o todos los clientes.
+# Cada cliente es un environment `cliente-<id>` de GitHub: si el environment
+# tiene "Required reviewers", el deploy espera tu aprobación con un clic.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión (tag v1.2.3 o commit). Vacío = último commit de main"
+        required: false
+      clientes:
+        description: "Ids separados por coma, o 'todos'"
+        required: true
+        default: demo
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      clientes: ${{ steps.lista.outputs.clientes }}
+      tag: ${{ steps.ver.outputs.tag }}
+      commit: ${{ steps.ver.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolver versión
+        id: ver
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          ref="${VERSION:-origin/main}"
+          commit=$(git rev-parse --verify "$ref^{commit}")
+          if [[ "$VERSION" == v* ]]; then tag="$VERSION"; else tag="sha-${commit::7}"; fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Versión: $tag ($commit)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lista de clientes
+        id: lista
+        env:
+          CLIENTES: ${{ inputs.clientes }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, pathlib
+          todos = sorted(p.stem for p in pathlib.Path("clientes").glob("*.yaml") if not p.stem.startswith("_"))
+          pedido = os.environ["CLIENTES"].strip()
+          ids = todos if pedido == "todos" else [c.strip() for c in pedido.split(",") if c.strip()]
+          faltan = set(ids) - set(todos)
+          if faltan:
+              raise SystemExit(f"Sin clientes/<id>.yaml: {sorted(faltan)}")
+          print("clientes=" + json.dumps(ids))
+          PY
+
+  deploy:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cliente: ${{ fromJson(needs.plan.outputs.clientes) }}
+    environment: cliente-${{ matrix.cliente }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          CLIENTE: ${{ matrix.cliente }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          pip install -q pyyaml
+          servicio=$(python3 -c "import yaml,sys;print((yaml.safe_load(open(f'clientes/{sys.argv[1]}.yaml')) or {}).get('render_servicio') or '')" "$CLIENTE")
+          python3 scripts/render_cliente.py deploy "$CLIENTE" "$TAG" --commit "$COMMIT" --servicio "$servicio"

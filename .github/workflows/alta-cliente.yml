@@ -1,0 +1,55 @@
+name: Alta de cliente
+
+# Crea la base y el servicio de un cliente en SU cuenta de Render.
+# Antes: clientes/<id>.yaml mergeado en main y el environment de GitHub
+# `cliente-<id>` con el secreto RENDER_API_KEY (la API key del cliente).
+on:
+  workflow_dispatch:
+    inputs:
+      cliente_id:
+        description: "Id del cliente (el de clientes/<id>.yaml)"
+        required: true
+      plan:
+        description: "Plan de Render"
+        type: choice
+        options: [free, starter]
+        default: free
+      region:
+        description: "Región de Render"
+        type: choice
+        options: [virginia, ohio, oregon, frankfurt, singapore]
+        default: virginia
+      admin_email:
+        description: "Email del primer usuario admin"
+        required: true
+      dominio:
+        description: "Dominio propio (opcional, ej. gestion.cliente.com.ar)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  alta:
+    runs-on: ubuntu-latest
+    environment: cliente-${{ inputs.cliente_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar config del cliente
+        env:
+          CLIENTE: ${{ inputs.cliente_id }}
+        run: |
+          test -f "clientes/$CLIENTE.yaml" || { echo "::error::Falta clientes/$CLIENTE.yaml en main"; exit 1; }
+
+      - name: Crear base y servicio en Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          CLIENTE: ${{ inputs.cliente_id }}
+          PLAN: ${{ inputs.plan }}
+          REGION: ${{ inputs.region }}
+          ADMIN_EMAIL: ${{ inputs.admin_email }}
+          DOMINIO: ${{ inputs.dominio }}
+        run: |
+          python3 scripts/render_cliente.py alta "$CLIENTE" --plan "$PLAN" --region "$REGION" \
+            --admin-email "$ADMIN_EMAIL" --dominio "$DOMINIO" --tag "sha-${GITHUB_SHA::7}"
