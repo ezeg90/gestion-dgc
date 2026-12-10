@@ -1,6 +1,6 @@
-# Don Jiménez Carnes — cliente piloto y modelo para el resto
+# Don Giménez Carnes — cliente piloto y modelo para el resto
 id: dgc
-nombre: "Don Jiménez Carnes"
+nombre: "Don Giménez Carnes"
 
 # Solo vende productos: no se cargan servicios
 modo_venta: productos
