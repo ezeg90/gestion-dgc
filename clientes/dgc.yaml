@@ -1,0 +1,12 @@
+# Don Jiménez Carnes — cliente piloto y modelo para el resto
+id: dgc
+nombre: "Don Jiménez Carnes"
+
+# Solo vende productos: no se cargan servicios
+modo_venta: productos
+
+# Sin presupuestos: las ventas se cargan directo como pedido y, si el cliente
+# no avanza, se cancela el pedido. Para activarlo más adelante alcanza con
+# poner presupuestos: true (las tablas ya existen en la base).
+modulos:
+  presupuestos: false
