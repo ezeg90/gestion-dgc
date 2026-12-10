@@ -1,0 +1,6 @@
+# Instancia de demostración / staging
+id: demo
+nombre: "Demo SGC"
+modo_venta: mixto
+modulos:
+  presupuestos: true

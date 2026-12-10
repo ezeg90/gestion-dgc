@@ -1,0 +1,28 @@
+# Plantilla de configuración de un cliente.
+# Copiar como clientes/<id>.yaml (id en minúsculas, sin espacios) y en Render
+# definir la variable de entorno CLIENTE_ID=<id>.
+
+id: plantilla
+nombre: "Nombre de fantasía del cliente"
+
+# Qué vende el cliente: productos | servicios | mixto
+#  - productos: solo artículos de tipo "producto"
+#  - servicios: solo artículos de tipo "servicio" (es el tipo por defecto al crear)
+#  - mixto: ambos
+modo_venta: mixto
+
+# Módulos opcionales (los que no se nombran toman el valor por defecto).
+# Núcleo siempre activo: usuarios, clientes, categorías, productos, precios,
+# pedidos y configuración del negocio.
+modulos:
+  presupuestos: false        # por defecto apagado. Presupuesto aprobado => pedido
+  remitos: true
+  cuentas_corrientes: true
+  cheques: true
+  proveedores: true
+  gastos: true
+  reportes: true
+
+# Dominios extra desde donde se usa la API (además del panel en /panel,
+# que no hace falta listar). Se suman a CORS_ORIGINS.
+cors_origins: []

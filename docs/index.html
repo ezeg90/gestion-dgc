@@ -226,6 +226,29 @@ td{padding:11px 14px;vertical-align:middle}
 
 <script>
 let API='https://gestion-dgc-api.onrender.com', TOKEN=null;
+// Si el panel lo sirve la propia API (/panel), la API es el mismo origen
+// y no hace falta pedir la URL.
+const MISMO_ORIGEN=location.protocol.startsWith('http')&&!location.hostname.endsWith('github.io');
+if(MISMO_ORIGEN){
+  API=location.origin;
+  const inp=document.getElementById('inp-api');
+  inp.value=API;
+  inp.closest('.field').style.display='none';
+}
+// Módulos activos del cliente (clientes/<id>.yaml): oculta del menú los apagados
+const MODULO_DE_PAGINA={remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
+async function aplicarConfigCliente(){
+  try{
+    const r=await fetch(`${API}/api/v1/config-cliente/`);
+    if(!r.ok)return;
+    const cfg=await r.json();
+    Object.entries(MODULO_DE_PAGINA).forEach(([pagina,modulo])=>{
+      const el=document.querySelector(`.nav-item[data-page="${pagina}"]`);
+      if(el&&cfg.modulos[modulo]===false)el.style.display='none';
+    });
+    if(cfg.nombre)document.title=cfg.nombre;
+  }catch(e){/* API vieja sin /config-cliente: se muestra todo */}
+}
 
 // ── AUTH ─────────────────────────────────────────────────────
 async function doLogin(){
@@ -243,6 +266,7 @@ async function doLogin(){
     document.getElementById('user-role').textContent=d.usuario.rol;
     document.getElementById('user-av').textContent=d.usuario.nombre[0].toUpperCase();
     document.getElementById('login-screen').style.display='none';
+    await aplicarConfigCliente();
     goTo(document.querySelector('.nav-item[data-page="dashboard"]'));
   }catch(e){errEl.textContent='No se pudo conectar. Verificá la URL.';}
 }
