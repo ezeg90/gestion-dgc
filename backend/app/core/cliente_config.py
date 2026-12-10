@@ -38,6 +38,9 @@ class ClienteConfig(BaseModel):
     modo_venta: ModoVenta = "mixto"
     modulos: Dict[str, bool] = Field(default_factory=dict)
     cors_origins: List[str] = Field(default_factory=list)
+    # Datos de operación (los usan los workflows y el tablero, no la API)
+    url: Optional[str] = None             # URL pública del panel/API del cliente
+    render_servicio: Optional[str] = None  # nombre del servicio en Render si no es sgi-<id>
 
     @field_validator("modulos")
     @classmethod

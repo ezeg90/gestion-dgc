@@ -28,6 +28,10 @@ class Settings(BaseSettings):
         "http://localhost:5173,http://localhost:8080"
     )
 
+    # Versión desplegada (tag de la imagen). La pone el CI al construir la imagen;
+    # el tablero de clientes la lee de /health para saber quién está al día.
+    APP_VERSION: str = "dev"
+
     # Carpeta del panel web que sirve la API en /panel
     PANEL_DIR: Path = REPO_ROOT / "docs"
 

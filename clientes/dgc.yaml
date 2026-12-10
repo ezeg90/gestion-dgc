@@ -10,3 +10,7 @@ modo_venta: productos
 # poner presupuestos: true (las tablas ya existen en la base).
 modulos:
   presupuestos: false
+
+# Operación: su servicio en Render se creó desde el repo (antes de la imagen)
+url: https://gestion-dgc-api.onrender.com
+render_servicio: gestion-dgc-api

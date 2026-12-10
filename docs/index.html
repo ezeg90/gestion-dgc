@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Panel DGC — Validación</title>
+<title>SGI · Sistema de Gestión Integral</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
 :root{
@@ -166,10 +166,10 @@ td{padding:11px 14px;vertical-align:middle}
 
 <div id="login-screen">
   <div class="login-box">
-    <h2>Sistema DGC</h2>
-    <p>Panel de validación — conecta con tu API en Render</p>
-    <div class="field"><label>URL de la API</label><input id="inp-api" value="https://gestion-dgc-api.onrender.com" style="font-family:var(--mono);font-size:12px"/></div>
-    <div class="field"><label>Email</label><input id="inp-email" type="email" value="admin@sistema.com"/></div>
+    <h2 id="login-titulo">SGI</h2>
+    <p id="login-sub">Sistema de Gestión Integral</p>
+    <div class="field"><label>URL de la API</label><input id="inp-api" placeholder="https://&lt;cliente&gt;.onrender.com" style="font-family:var(--mono);font-size:12px"/></div>
+    <div class="field"><label>Email</label><input id="inp-email" type="email" autocomplete="username"/></div>
     <div class="field"><label>Contraseña</label><input id="inp-pass" type="password" placeholder="••••••••"/></div>
     <div id="login-err" style="color:var(--warn);font-size:12px;min-height:18px;margin-bottom:10px"></div>
     <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="doLogin()">Ingresar al sistema</button>
@@ -178,8 +178,8 @@ td{padding:11px 14px;vertical-align:middle}
 
 <div id="sidebar">
   <div class="logo">
-    <div class="logo-title">Sistema <span>DGC</span></div>
-    <small>Panel de validación</small>
+    <div class="logo-title" id="marca-nombre">Sistema <span>SGI</span></div>
+    <small id="marca-sub">Sistema de Gestión Integral</small>
   </div>
   <nav>
     <div class="nav-section">Principal</div>
@@ -226,28 +226,51 @@ td{padding:11px 14px;vertical-align:middle}
 <div id="toast"></div>
 
 <script>
-let API='https://gestion-dgc-api.onrender.com', TOKEN=null;
-// Si el panel lo sirve la propia API (/panel), la API es el mismo origen
-// y no hace falta pedir la URL.
+// Cada cliente usa el panel que sirve su propia API en https://<su-servicio>/panel/:
+// la API es el mismo origen, así que no hay URL fija ni CORS.
+// Fuera de ese caso (GitHub Pages, archivo local) se pide la URL y se recuerda
+// la última usada en este navegador.
+let API='', TOKEN=null, NEGOCIO='el negocio';
 const MISMO_ORIGEN=location.protocol.startsWith('http')&&!location.hostname.endsWith('github.io');
-if(MISMO_ORIGEN){
-  API=location.origin;
+(function(){
   const inp=document.getElementById('inp-api');
-  inp.value=API;
-  inp.closest('.field').style.display='none';
+  if(MISMO_ORIGEN){
+    API=location.origin;
+    inp.value=API;
+    inp.closest('.field').style.display='none';
+  }else{
+    inp.value=localStorage.getItem('sgi_api_url')||'';
+  }
+})();
+// Nombre del cliente en el login y la barra lateral (sin login: no es dato sensible)
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+let CONFIG_CLIENTE=null;
+async function cargarConfigCliente(){
+  if(!API)return null;
+  try{
+    const r=await fetch(`${API}/api/v1/config-cliente/`);
+    if(!r.ok)return null;
+    CONFIG_CLIENTE=await r.json();
+    if(CONFIG_CLIENTE.nombre){
+      NEGOCIO=CONFIG_CLIENTE.nombre;
+      document.title=`${NEGOCIO} · SGI`;
+      document.getElementById('login-titulo').textContent=NEGOCIO;
+      document.getElementById('marca-nombre').textContent=NEGOCIO;
+    }
+    return CONFIG_CLIENTE;
+  }catch(e){return null;/* API vieja sin /config-cliente */}
 }
+if(MISMO_ORIGEN)cargarConfigCliente();
 // Módulos activos del cliente (clientes/<id>.yaml): oculta del menú los apagados
 const MODULO_DE_PAGINA={remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
 async function aplicarConfigCliente(){
   try{
-    const r=await fetch(`${API}/api/v1/config-cliente/`);
-    if(!r.ok)return;
-    const cfg=await r.json();
+    const cfg=await cargarConfigCliente();
+    if(!cfg)return;
     Object.entries(MODULO_DE_PAGINA).forEach(([pagina,modulo])=>{
       const el=document.querySelector(`.nav-item[data-page="${pagina}"]`);
       if(el&&cfg.modulos[modulo]===false)el.style.display='none';
     });
-    if(cfg.nombre)document.title=cfg.nombre;
   }catch(e){/* API vieja sin /config-cliente: se muestra todo */}
 }
 
@@ -263,6 +286,7 @@ async function doLogin(){
     if(!r.ok){errEl.textContent='Email o contraseña incorrectos';return;}
     const d=await r.json();
     TOKEN=d.access_token;
+    if(!MISMO_ORIGEN)localStorage.setItem('sgi_api_url',API);
     document.getElementById('user-name').textContent=d.usuario.nombre;
     document.getElementById('user-role').textContent=d.usuario.rol;
     document.getElementById('user-av').textContent=d.usuario.nombre[0].toUpperCase();
@@ -2345,7 +2369,7 @@ async function pgProveedores(){
     setContent(`
       <div class="stats-row" style="grid-template-columns:repeat(3,1fr)">
         <div class="stat-card"><div class="stat-label">Total proveedores</div><div class="stat-value">${proveedores.length}</div><div class="stat-sub">${activos} activos</div></div>
-        <div class="stat-card"><div class="stat-label">Deuda total DGC</div><div class="stat-value" style="color:var(--warn);font-size:20px">$${totalDeuda.toLocaleString('es-AR',{minimumFractionDigits:0})}</div><div class="stat-sub">en cuentas corrientes</div></div>
+        <div class="stat-card"><div class="stat-label">Deuda total de ${esc(NEGOCIO)}</div><div class="stat-value" style="color:var(--warn);font-size:20px">$${totalDeuda.toLocaleString('es-AR',{minimumFractionDigits:0})}</div><div class="stat-sub">en cuentas corrientes</div></div>
         <div class="stat-card"><div class="stat-label">Con saldo pendiente</div><div class="stat-value" style="color:var(--orange)">${proveedores.filter(p=>parseFloat(p.saldo_cc||0)>0).length}</div><div class="stat-sub">proveedores con deuda</div></div>
       </div>
       <div class="section-header">
@@ -2498,7 +2522,7 @@ async function verProveedor(id){
         <div class="detail-item"><span>CBU</span><span class="mono" style="font-size:11px">${p.cbu||'—'}</span></div>
         <div class="detail-item"><span>Alias</span>${p.alias||'—'}</div>
         <div class="detail-item" style="grid-column:1/-1">
-          <span>Saldo cuenta corriente (DGC debe)</span>
+          <span>Saldo cuenta corriente (${esc(NEGOCIO)} debe)</span>
           <strong style="font-size:18px;font-family:var(--mono);color:${saldoColor}">$${saldo.toLocaleString('es-AR',{minimumFractionDigits:2})}</strong>
         </div>
       </div>

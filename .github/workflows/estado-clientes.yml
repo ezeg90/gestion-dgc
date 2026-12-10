@@ -1,0 +1,27 @@
+name: Estado de clientes
+
+# Tablero con semáforo: abrí la última corrida en Actions para ver versión,
+# URL y si responde cada cliente. Corre todos los días y cuando lo pidas.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 11 * * *"   # 8:00 de Buenos Aires
+
+permissions:
+  contents: read
+
+jobs:
+  estado:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Semáforo
+        run: |
+          pip install -q pyyaml
+          # Versión actual: último tag v* si hay, si no el último commit de main
+          actual=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "sha-$(git rev-parse --short=7 HEAD)")
+          python3 scripts/estado_clientes.py "$actual"

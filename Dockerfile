@@ -2,7 +2,10 @@
 # (CLIENTE_ID, DATABASE_URL, SECRET_KEY, ...) va por variables de entorno.
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
+# Versión de la imagen (sha corto del commit); la expone /health.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION} \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000
 

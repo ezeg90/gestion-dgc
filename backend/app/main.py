@@ -84,7 +84,7 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
 
     @app.get("/health", tags=["Health"])
     def health_check():
-        return {"status": "ok", "version": "1.0.0", "cliente": cliente.id}
+        return {"status": "ok", "version": settings.APP_VERSION, "cliente": cliente.id}
 
     @app.get("/", include_in_schema=False)
     def raiz():

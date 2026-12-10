@@ -26,3 +26,6 @@ modulos:
 # Dominios extra desde donde se usa la API (además del panel en /panel,
 # que no hace falta listar). Se suman a CORS_ORIGINS.
 cors_origins: []
+
+# Operación (lo completa el alta): URL pública del cliente
+url: null
