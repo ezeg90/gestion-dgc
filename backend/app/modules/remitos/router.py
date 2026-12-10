@@ -6,6 +6,7 @@ from datetime import date
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.remitos.model import Remito, RemitoPedido
 from app.modules.remitos.schemas import RemitoCreate, RemitoUpdate, RemitoOut, RemitoDetalleOut, RemitoItemOut
 from app.modules.pedidos.model import Pedido, PedidoItem
@@ -149,6 +150,12 @@ def crear_remito(
     # Generar débito automático en cuenta corriente
     _registrar_debito_por_remito(remito, pedidos, db)
 
+    registrar_evento(
+        db, "remito.emision", "remitos", remito.id,
+        f"Emisión de remito {remito.numero} con {len(pedidos)} pedido(s)",
+        {"numero": remito.numero, "cliente_id": cliente_id, "pedido_ids": [p.id for p in pedidos]},
+    )
+
     db.commit()
     db.refresh(remito)
 
@@ -173,9 +180,17 @@ def actualizar_remito(
     if remito.estado == "anulado":
         raise HTTPException(status_code=400, detail="No se puede modificar un remito anulado")
 
+    estado_anterior = remito.estado
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(remito, field, value)
 
+    if remito.estado != estado_anterior:
+        accion = "remito.anulacion" if remito.estado == "anulado" else "remito.cambio_estado"
+        registrar_evento(
+            db, accion, "remitos", remito.id,
+            f"Remito {remito.numero}: '{estado_anterior}' → '{remito.estado}'",
+            {"antes": estado_anterior, "despues": remito.estado},
+        )
     db.commit()
     db.refresh(remito)
 
@@ -216,6 +231,11 @@ def _registrar_debito_por_remito(remito, pedidos, db):
         usuario_id=str(remito.usuario_id) if remito.usuario_id else None,
     )
     db.add(mov)
+    registrar_evento(
+        db, "cuenta_corriente.debito_remito", "cuentas_corrientes", cc.id,
+        f"Débito automático por remito {remito.numero}: ${total:,.2f}",
+        {"remito_id": remito.id, "monto": total},
+    )
 
     # Recalcular saldo
     movs = db.query(MovimientoCuentaCorriente).filter(

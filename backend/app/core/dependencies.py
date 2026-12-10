@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.core.auditoria import set_usuario_actual
 
 bearer_scheme = HTTPBearer()
 
@@ -33,6 +34,7 @@ def get_current_user(
             detail="Usuario no encontrado o inactivo",
         )
 
+    set_usuario_actual(user)
     return user
 
 

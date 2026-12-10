@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.cuentas_corrientes.model import CuentaCorriente, MovimientoCuentaCorriente
 from app.modules.cuentas_corrientes.schemas import (
     CuentaCorrienteOut, CuentaResumenOut, MovimientoOut,
@@ -131,6 +132,8 @@ def registrar_cobro(
     )
     db.add(mov)
     db.flush()
+    registrar_evento(db, "cuenta_corriente.cobro", "cuentas_corrientes", cc.id,
+                     f"Cobro de ${data.monto:,.2f}", {"monto": data.monto, "movimiento_id": mov.id})
     recalcular_saldo(cc, db)
     db.commit()
     db.refresh(cc)
@@ -160,6 +163,9 @@ def ajuste_manual(
     )
     db.add(mov)
     db.flush()
+    registrar_evento(db, "cuenta_corriente.ajuste", "cuentas_corrientes", cc.id,
+                     f"Ajuste manual ({data.tipo}) de ${data.monto:,.2f}",
+                     {"tipo": data.tipo, "monto": data.monto, "movimiento_id": mov.id})
     recalcular_saldo(cc, db)
     db.commit()
     db.refresh(cc)

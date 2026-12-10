@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.cheques.model import ChequeEmitido, EstadoChequeEmitido
 from app.modules.cheques.schemas import (
     ChequeEmitidoCreate,
@@ -239,6 +240,9 @@ def cambiar_estado(
             f"Permitidas: {[e.value for e in TRANSICIONES[cheque.estado]]}"
         )
 
+    registrar_evento(db, "cheque.cambio_estado", "cheques_emitidos", cheque.id,
+                     f"Cheque: '{cheque.estado.value}' → '{data.estado.value}'",
+                     {"antes": cheque.estado, "despues": data.estado})
     cheque.estado = data.estado
     if data.observaciones:
         cheque.observaciones = data.observaciones

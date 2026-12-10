@@ -4,6 +4,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.core.auditoria import AuditoriaMiddleware
 from typing import Optional
 
 from app.core.cliente_config import ClienteConfig, get_cliente_config
@@ -27,6 +28,7 @@ from app.modules.config_negocio.router import router as config_negocio_router
 from app.modules.reportes.router import router as reportes_router
 from app.modules.presupuestos.router import router as presupuestos_router
 from app.modules.config_cliente.router import router as config_cliente_router
+from app.modules.auditoria.router import router as auditoria_router
 
 
 def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
@@ -49,12 +51,15 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
+    app.add_middleware(AuditoriaMiddleware)
 
     # Núcleo: siempre activo
     for r in (
         usuarios_router, clientes_router, categorias_router, productos_router,
         precios_router, pedidos_router, config_negocio_router, config_cliente_router,
+        auditoria_router,
     ):
         app.include_router(r, prefix="/api/v1")
 

@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.config_negocio.model import ConfigNegocio
 from app.modules.config_negocio.schemas import ConfigNegocioOut, ConfigNegocioUpdate
 from app.modules.usuarios.model import Usuario
@@ -37,8 +38,11 @@ def actualizar_config(
     _: Usuario = Depends(get_current_user),
 ):
     config = _get_or_create(db)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    cambios = data.model_dump(exclude_unset=True)
+    for field, value in cambios.items():
         setattr(config, field, value)
+    registrar_evento(db, "config.cambio", "config_negocio", config.id,
+                     "Cambio de configuración del negocio", {"campos": sorted(cambios)})
     db.commit()
     db.refresh(config)
     return config

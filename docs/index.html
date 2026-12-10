@@ -198,6 +198,7 @@ td{padding:11px 14px;vertical-align:middle}
     <div class="nav-item" data-page="proveedores" onclick="goTo(this)"><span class="nav-icon">🏭</span>Proveedores</div>
     <div class="nav-item" data-page="gastos" onclick="goTo(this)"><span class="nav-icon">💸</span>Gastos</div>
     <div class="nav-item" data-page="estadoresultados" onclick="goTo(this)"><span class="nav-icon">📊</span>Estado de Resultados</div>
+    <div class="nav-item" data-page="auditoria" id="nav-auditoria" onclick="goTo(this)" style="display:none"><span class="nav-icon">🔎</span>Auditoría</div>
   </nav>
   <div class="sidebar-footer">
     <div class="user-row">
@@ -265,6 +266,7 @@ async function doLogin(){
     document.getElementById('user-name').textContent=d.usuario.nombre;
     document.getElementById('user-role').textContent=d.usuario.rol;
     document.getElementById('user-av').textContent=d.usuario.nombre[0].toUpperCase();
+    document.getElementById('nav-auditoria').style.display=d.usuario.rol==='admin'?'':'none';
     document.getElementById('login-screen').style.display='none';
     await aplicarConfigCliente();
     goTo(document.querySelector('.nav-item[data-page="dashboard"]'));
@@ -281,8 +283,8 @@ async function api(path,opts={}){
 }
 
 // ── ROUTER ───────────────────────────────────────────────────
-const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados'};
-const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados};
+const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
+const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
 function goTo(el){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   el.classList.add('active');
@@ -306,6 +308,84 @@ function openModal(html){document.getElementById('modal-body').innerHTML=html;do
 function closeModal(){document.getElementById('modal-overlay').style.display='none';}
 function badge(val){return `<span class="badge b-${val}">${val.replace(/_/g,' ')}</span>`;}
 function filtrar(q,tbodyId){document.querySelectorAll(`#${tbodyId} tr`).forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(q.toLowerCase())?'':'none';});}
+
+// ══════════════════════════════════════════════════════════════
+//  AUDITORÍA (solo admin)
+// ══════════════════════════════════════════════════════════════
+function escH(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+const AUD_ACCION={alta:'Alta',modificacion:'Modificación',baja:'Baja'};
+let AUD_ROWS=[];
+async function pgAuditoria(){
+  const hoy=new Date().toISOString().slice(0,10);
+  const hace7=new Date(Date.now()-7*864e5).toISOString().slice(0,10);
+  setContent(`
+    <div class="section-header" style="flex-wrap:wrap;gap:8px">
+      <h3>Log de auditoría</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input type="date" class="search-input" style="width:150px" id="aud-desde" value="${hace7}"/>
+        <input type="date" class="search-input" style="width:150px" id="aud-hasta" value="${hoy}"/>
+        <select class="search-input" style="width:140px" id="aud-tipo"><option value="">Todo</option><option value="proceso">Procesos</option><option value="abm">Altas/bajas/modif.</option></select>
+        <input class="search-input" style="width:150px" id="aud-entidad" placeholder="Tabla (ej. pedidos)"/>
+        <input class="search-input" style="width:180px" id="aud-entidad-id" placeholder="ID de registro"/>
+        <button class="btn btn-primary btn-sm" onclick="cargarAuditoria()">Buscar</button>
+      </div>
+    </div>
+    <div id="aud-tabla"><div class="loading-page"><div class="spinner"></div> Cargando…</div></div>`);
+  cargarAuditoria();
+}
+async function cargarAuditoria(){
+  const q=new URLSearchParams({limit:'500'});
+  [['desde','aud-desde'],['hasta','aud-hasta'],['tipo','aud-tipo'],['entidad','aud-entidad'],['entidad_id','aud-entidad-id']]
+    .forEach(([k,id])=>{const v=document.getElementById(id).value.trim();if(v)q.set(k,v);});
+  try{
+    AUD_ROWS=await api(`/api/v1/auditoria/?${q}`);
+    renderAuditoria();
+  }catch(e){document.getElementById('aud-tabla').innerHTML=`<div class="muted">Error: ${escH(e.message)}</div>`;}
+}
+function renderAuditoria(){
+    document.getElementById('aud-tabla').innerHTML=`
+      <div class="section-header"><h3 style="font-size:13px">${AUD_ROWS.length} eventos${AUD_ROWS.length===500?' (se muestran los últimos 500, acotá el filtro)':''}</h3>
+        <input class="search-input" placeholder="Filtrar…" oninput="filtrar(this.value,'tb-aud')"/></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Tabla</th><th>Detalle</th><th></th></tr></thead>
+        <tbody id="tb-aud">${AUD_ROWS.map((e,i)=>`<tr>
+          <td class="muted mono" style="font-size:11.5px;white-space:nowrap">${escH(new Date(e.fecha).toLocaleString('es-AR',{hour12:false}))}</td>
+          <td style="font-size:12.5px">${escH(e.usuario_email||'—')}</td>
+          <td><span class="badge ${e.tipo==='proceso'?'b-pendiente':'b-activo'}">${escH(AUD_ACCION[e.accion]||e.accion)}</span></td>
+          <td class="mono" style="font-size:12px">${escH(e.entidad)}</td>
+          <td style="font-size:12.5px">${escH(e.descripcion||resumenCambios(e))}</td>
+          <td><button class="btn btn-ghost btn-sm" onclick="verAuditoria(${i})">Ver</button></td>
+        </tr>`).join('')||'<tr><td colspan="6" class="muted">Sin eventos para el filtro elegido</td></tr>'}</tbody>
+      </table></div>`;
+}
+function resumenCambios(e){
+  if(!e.cambios)return '';
+  const k=Object.keys(e.cambios);
+  return e.accion==='modificacion'?`Cambió: ${k.join(', ')}`:`${k.length} campos`;
+}
+function verAuditoria(i){
+  const e=AUD_ROWS[i];
+  let det='';
+  if(e.accion==='modificacion'&&e.cambios){
+    det=`<table><thead><tr><th>Campo</th><th>Antes</th><th>Después</th></tr></thead><tbody>${
+      Object.entries(e.cambios).map(([k,v])=>`<tr><td class="mono">${escH(k)}</td><td>${escH(JSON.stringify(v.antes))}</td><td>${escH(JSON.stringify(v.despues))}</td></tr>`).join('')}</tbody></table>`;
+  }else if(e.cambios){
+    det=`<pre class="mono" style="font-size:11.5px;white-space:pre-wrap;max-height:320px;overflow:auto">${escH(JSON.stringify(e.cambios,null,2))}</pre>`;
+  }
+  openModal(`<h3>${escH(AUD_ACCION[e.accion]||e.accion)} · ${escH(e.entidad)}</h3>
+    <div class="muted" style="font-size:12px;margin:6px 0 12px">${escH(new Date(e.fecha).toLocaleString('es-AR',{hour12:false}))} · ${escH(e.usuario_email||'sin usuario')} · IP ${escH(e.ip||'—')}<br>
+    ${escH(e.metodo||'')} ${escH(e.ruta||'')} · registro ${escH(e.entidad_id||'—')}</div>
+    ${e.descripcion?`<p style="margin-bottom:10px">${escH(e.descripcion)}</p>`:''}
+    ${det}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      ${e.request_id?`<button class="btn btn-ghost" onclick="closeModal();document.getElementById('aud-tipo').value='';audPorRequest('${escH(e.request_id)}')">Ver toda la operación</button>`:''}
+      <button class="btn btn-primary" onclick="closeModal()">Cerrar</button>
+    </div>`);
+}
+async function audPorRequest(rid){
+  AUD_ROWS=await api(`/api/v1/auditoria/?request_id=${encodeURIComponent(rid)}&limit=500`);
+  renderAuditoria();
+}
 
 // ══════════════════════════════════════════════════════════════
 //  DASHBOARD

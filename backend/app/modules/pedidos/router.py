@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.auditoria import registrar_evento
 from app.modules.pedidos.model import Pedido, PedidoItem
 from app.modules.pedidos.schemas import PedidoCreate, PedidoUpdate, PedidoOut, PedidoListOut
 from app.modules.clientes.model import Cliente
@@ -128,6 +129,12 @@ def crear_pedido(
         items=pedido_items,
     )
     db.add(pedido)
+    db.flush()
+    registrar_evento(
+        db, "pedido.alta", "pedidos", pedido.id,
+        f"Alta de pedido para {cliente.razon_social} por ${total:,.2f}",
+        {"cliente_id": cliente.id, "total": total, "items": len(pedido_items)},
+    )
     db.commit()
     db.refresh(pedido)
     return pedido
@@ -150,9 +157,16 @@ def actualizar_pedido(
             detail=f"No se puede modificar un pedido en estado '{pedido.estado}'"
         )
 
+    estado_anterior = pedido.estado
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(pedido, field, value)
 
+    if pedido.estado != estado_anterior:
+        registrar_evento(
+            db, "pedido.cambio_estado", "pedidos", pedido.id,
+            f"Pedido pasa de '{estado_anterior}' a '{pedido.estado}'",
+            {"antes": estado_anterior, "despues": pedido.estado},
+        )
     db.commit()
     db.refresh(pedido)
     return pedido
@@ -175,4 +189,5 @@ def cancelar_pedido(
         )
 
     pedido.estado = "cancelado"
+    registrar_evento(db, "pedido.cancelacion", "pedidos", pedido.id, "Pedido cancelado")
     db.commit()
