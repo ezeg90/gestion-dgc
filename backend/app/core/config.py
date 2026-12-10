@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Versión desplegada (tag de la imagen). La pone el CI al construir la imagen;
     # el tablero de clientes la lee de /health para saber quién está al día.
     APP_VERSION: str = "dev"
+    # Render la define sola en servicios creados desde el repo (caso DGC)
+    RENDER_GIT_COMMIT: str = ""
 
     # Carpeta del panel web que sirve la API en /panel
     PANEL_DIR: Path = REPO_ROOT / "docs"
@@ -39,6 +41,13 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: Optional[str] = None
     ADMIN_PASSWORD: Optional[str] = None
     ADMIN_NOMBRE: str = "Administrador"
+
+    @property
+    def version(self) -> str:
+        """Versión desplegada: la de la imagen, o el commit si Render compiló desde el repo."""
+        if self.APP_VERSION == "dev" and self.RENDER_GIT_COMMIT:
+            return f"sha-{self.RENDER_GIT_COMMIT[:7]}"
+        return self.APP_VERSION
 
     @property
     def cors_origins_list(self) -> List[str]:
