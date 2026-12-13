@@ -26,6 +26,12 @@ def test_raiz_redirige_al_panel_y_el_panel_se_sirve():
     assert "gestion-dgc-api" not in r.text
 
 
+def test_version_toma_el_commit_de_render_si_no_hay_imagen():
+    base = dict(DATABASE_URL="postgresql://x", SECRET_KEY="x")
+    assert Settings(**base, RENDER_GIT_COMMIT="3c690b0f619e47").version == "sha-3c690b0"
+    assert Settings(**base, APP_VERSION="v1.2.0", RENDER_GIT_COMMIT="3c690b0").version == "v1.2.0"
+
+
 def test_cors_por_variable_de_entorno(monkeypatch):
     s = Settings(DATABASE_URL="postgresql://x", SECRET_KEY="x",
                  CORS_ORIGINS="https://cliente.com/, https://otro.com")
