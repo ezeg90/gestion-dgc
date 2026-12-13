@@ -1,0 +1,20 @@
+# FL Servicios Eléctricos — alta 2026-12-13 (formulario de alta del 11/12)
+id: fl-servicios-electricos
+nombre: "FL Servicios Eléctricos"
+
+# Vende productos (menos de 50, por unidad) y servicios (por hora o por trabajo)
+modo_venta: mixto
+
+# Presupuesto siempre antes del pedido; sin reparto, sin cuenta corriente
+# (cobra en el momento, efectivo o transferencia); sí proveedores y gastos.
+modulos:
+  presupuestos: true
+  remitos: false
+  cuentas_corrientes: false
+  cheques: false
+  proveedores: true
+  gastos: true
+  reportes: true
+
+# Se completa después del alta (sin dominio propio por ahora)
+url: null
