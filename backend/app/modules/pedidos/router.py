@@ -152,7 +152,8 @@ def actualizar_pedido(
     pedido_id: str,
     data: PedidoUpdate,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_user),
+    current_user: Usuario = Depends(get_current_user),
+    cfg: ClienteConfig = Depends(get_cliente),
 ):
     pedido = db.query(Pedido).filter(Pedido.id == pedido_id).first()
     if not pedido:
@@ -174,6 +175,12 @@ def actualizar_pedido(
             f"Pedido pasa de '{estado_anterior}' a '{pedido.estado}'",
             {"antes": estado_anterior, "despues": pedido.estado},
         )
+        # Sin remitos (por ejemplo, servicios), la deuda nace al entregar o realizar el pedido
+        if pedido.estado == "entregado" and not cfg.modulo_activo("remitos"):
+            from app.modules.cobros.servicio import registrar_deuda_de_pedidos
+            registrar_deuda_de_pedidos(
+                db, [pedido], "pedido", pedido.id, "Pedido entregado", current_user.id,
+            )
     db.commit()
     db.refresh(pedido)
     return pedido

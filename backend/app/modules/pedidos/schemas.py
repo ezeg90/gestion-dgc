@@ -60,6 +60,8 @@ class PedidoOut(BaseModel):
     observaciones: Optional[str]
     total:         Decimal
     items:         List[PedidoItemOut] = []
+    deuda_registrada: bool = False
+    cobrado:       Decimal = Decimal("0")
     created_at:    datetime
 
     class Config:
@@ -74,6 +76,8 @@ class PedidoListOut(BaseModel):
     fecha_pedido:  date
     fecha_entrega: Optional[date]
     total:         Decimal
+    deuda_registrada: bool = False
+    cobrado:       Decimal = Decimal("0")
 
     class Config:
         from_attributes = True

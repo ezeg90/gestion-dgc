@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, DateTime, Date, Numeric, ForeignKey, Text, CheckConstraint, Computed
+from sqlalchemy import Boolean, Column, String, DateTime, Date, Numeric, ForeignKey, Text, CheckConstraint, Computed
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -21,6 +21,8 @@ class Pedido(Base):
     fecha_entrega = Column(Date, nullable=True)
     observaciones = Column(Text, nullable=True)
     total         = Column(Numeric(12, 2), nullable=False, default=0)
+    # True cuando el pedido ya generó su deuda en cuenta corriente (remito, entrega o cobro)
+    deuda_registrada = Column(Boolean, nullable=False, default=False, server_default="false")
     created_at    = Column(DateTime(timezone=True), server_default=func.now())
     updated_at    = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -28,6 +30,12 @@ class Pedido(Base):
     usuario = relationship("Usuario")
     ruta    = relationship("Ruta", back_populates="pedidos")
     items   = relationship("PedidoItem", back_populates="pedido", cascade="all, delete-orphan")
+    cobros  = relationship("Cobro", back_populates="pedido")
+
+    @property
+    def cobrado(self):
+        from decimal import Decimal
+        return sum((Decimal(str(c.monto)) for c in self.cobros), Decimal("0"))
 
 
 class PedidoItem(Base):

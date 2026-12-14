@@ -29,6 +29,7 @@ from app.modules.reportes.router import router as reportes_router
 from app.modules.presupuestos.router import router as presupuestos_router
 from app.modules.config_cliente.router import router as config_cliente_router
 from app.modules.auditoria.router import router as auditoria_router
+from app.modules.cobros.router import router as cobros_router
 
 
 def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
@@ -59,7 +60,7 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
     for r in (
         usuarios_router, clientes_router, categorias_router, productos_router,
         precios_router, pedidos_router, config_negocio_router, config_cliente_router,
-        auditoria_router,
+        auditoria_router, cobros_router,
     ):
         app.include_router(r, prefix="/api/v1")
 

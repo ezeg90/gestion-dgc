@@ -122,19 +122,11 @@ def registrar_cobro(
     if data.monto <= 0:
         raise HTTPException(status_code=422, detail="El monto debe ser mayor a cero")
 
-    mov = MovimientoCuentaCorriente(
-        cuenta_corriente_id=str(cc.id),
-        tipo="credito",
-        monto=data.monto,
-        referencia_tipo="cobro",
-        descripcion=data.descripcion or f"Cobro de ${data.monto:,.2f}",
-        usuario_id=str(current_user.id),
+    from app.modules.cobros.servicio import registrar_cobro as _registrar_cobro
+    _registrar_cobro(
+        db, cc.cliente_id, data.monto, data.forma_pago,
+        usuario_id=current_user.id, observaciones=data.descripcion,
     )
-    db.add(mov)
-    db.flush()
-    registrar_evento(db, "cuenta_corriente.cobro", "cuentas_corrientes", cc.id,
-                     f"Cobro de ${data.monto:,.2f}", {"monto": data.monto, "movimiento_id": mov.id})
-    recalcular_saldo(cc, db)
     db.commit()
     db.refresh(cc)
     return cc

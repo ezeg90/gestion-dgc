@@ -64,6 +64,9 @@ td{padding:11px 14px;vertical-align:middle}
 .b-pendiente{background:rgba(79,124,255,.12);color:var(--accent)}
 .b-en_ruta,.b-bloqueado{background:rgba(245,158,11,.12);color:var(--orange)}
 .b-no_entregado{background:rgba(255,107,107,.12);color:var(--warn)}
+.b-cobrado{background:rgba(0,212,170,.12);color:var(--accent2)}
+.b-parcial{background:rgba(245,158,11,.12);color:var(--orange)}
+.b-sin_cobrar{background:rgba(123,130,160,.12);color:var(--muted)}
 .b-borrador,.b-reemplazado{background:rgba(123,130,160,.12);color:var(--muted)}
 .b-enviado{background:rgba(79,124,255,.12);color:var(--accent)}
 .b-aprobado{background:rgba(0,212,170,.12);color:var(--accent2)}
@@ -1057,7 +1060,7 @@ async function pgPedidos(){
         <input class="search-input" placeholder="Buscar…" oninput="filtrar(this.value,'tb-ped')"/>
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>ID</th><th>Fecha pedido</th><th>Entrega</th><th>Total</th><th>Forma pago</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>Fecha pedido</th><th>Entrega</th><th>Total</th><th>Forma pago</th><th>Estado</th><th>Cobro</th><th></th></tr></thead>
         <tbody id="tb-ped">
           ${pedidos.map(p=>`<tr>
             <td class="mono">${p.id.slice(0,8)}…</td>
@@ -1066,8 +1069,9 @@ async function pgPedidos(){
             <td class="mono">$${parseFloat(p.total).toLocaleString('es-AR')}</td>
             <td class="muted" style="font-size:12px">${p.forma_pago?.replace('_',' ')||'—'}</td>
             <td>${badge(p.estado)}</td>
+            <td>${estadoCobro(p)}</td>
             <td><button class="btn btn-ghost btn-sm" onclick="verPedido('${p.id}')">Ver</button></td>
-          </tr>`).join('')||'<tr><td colspan="6" class="empty">Sin pedidos</td></tr>'}
+          </tr>`).join('')||'<tr><td colspan="8" class="empty">Sin pedidos</td></tr>'}
         </tbody>
       </table></div>`);
   }catch(e){setContent(`<div class="empty">⚠️ ${e.message}</div>`);}
@@ -1083,6 +1087,8 @@ async function verPedido(id){
         <div class="detail-item"><span>Total</span><strong class="mono">$${parseFloat(p.total).toLocaleString('es-AR')}</strong></div>
         <div class="detail-item"><span>Fecha pedido</span>${p.fecha_pedido}</div>
         <div class="detail-item"><span>Fecha entrega</span>${p.fecha_entrega||'—'}</div>
+        <div class="detail-item"><span>Cobrado</span><span class="mono">$${parseFloat(p.cobrado||0).toLocaleString('es-AR')}</span> ${estadoCobro(p)}</div>
+        <div class="detail-item"><span>Deuda en cuenta</span>${p.deuda_registrada?'Registrada':'Todavía no (nace con el remito o la entrega)'}</div>
         ${p.observaciones?`<div class="detail-item" style="grid-column:1/-1"><span>Observaciones</span>${p.observaciones}</div>`:''}
       </div>
       <div class="divider"></div>
@@ -1098,10 +1104,32 @@ async function verPedido(id){
       </table></div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>
-        ${p.estado==='pendiente'?`<button class="btn btn-success btn-sm" onclick="patchPedido('${p.id}','en_ruta')">→ En ruta</button><button class="btn btn-danger btn-sm" onclick="patchPedido('${p.id}','cancelado')">Cancelar</button>`:''}
+        ${!['cancelado','no_entregado'].includes(p.estado)&&parseFloat(p.cobrado||0)<parseFloat(p.total)?`<button class="btn btn-primary btn-sm" onclick="modalCobrarPedido('${p.id}',${parseFloat(p.total)-parseFloat(p.cobrado||0)})">$ Registrar cobro</button>`:''}
+        ${p.estado==='pendiente'?`<button class="btn btn-success btn-sm" onclick="patchPedido('${p.id}','entregado')">✓ Entregado / realizado</button><button class="btn btn-ghost btn-sm" onclick="patchPedido('${p.id}','en_ruta')">→ En ruta</button><button class="btn btn-danger btn-sm" onclick="patchPedido('${p.id}','cancelado')">Cancelar</button>`:''}
         ${p.estado==='en_ruta'?`<button class="btn btn-success btn-sm" onclick="patchPedido('${p.id}','entregado')">✓ Entregado</button><button class="btn btn-danger btn-sm" onclick="patchPedido('${p.id}','no_entregado')">No entregado</button>`:''}
       </div>`);
   }catch(e){toast(e.message,'err');}
+}
+
+function modalCobrarPedido(id,falta){
+  openModal(`
+    <h3>Registrar cobro del pedido</h3>
+    <p class="muted" style="font-size:12px;margin-bottom:12px">Falta cobrar $${falta.toLocaleString('es-AR',{minimumFractionDigits:2})}. Si se cobra en el momento (contado), la deuda y el cobro se registran juntos.</p>
+    <div class="form-row">
+      <div class="field"><label>Monto *</label><input id="cp-monto" type="number" step="0.01" min="0.01" value="${falta.toFixed(2)}"/></div>
+      <div class="field"><label>Forma de pago *</label>${selectFormaCobro('cp-forma')}</div>
+    </div>
+    <div class="field"><label>Observaciones</label><input id="cp-obs" placeholder="Ej: transferencia del 14/12"/></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="registrarCobroPedido('${id}')">Confirmar cobro</button>
+    </div>`);
+}
+async function registrarCobroPedido(id){
+  const monto=parseFloat(document.getElementById('cp-monto').value);
+  if(!monto||monto<=0){toast('Ingresá un monto válido','err');return;}
+  const b={pedido_id:id,monto,forma_pago:document.getElementById('cp-forma').value,observaciones:document.getElementById('cp-obs').value||null};
+  try{await api('/api/v1/cobros/',{method:'POST',body:JSON.stringify(b)});toast('Cobro registrado');closeModal();pgPedidos();}catch(e){toast(e.message,'err');}
 }
 
 async function patchPedido(id,estado){
@@ -1256,6 +1284,10 @@ function generarOpcionesProductos(prods){
     </optgroup>`
   ).join('');
 }
+
+const FORMAS_COBRO=[['efectivo','Efectivo'],['transferencia','Transferencia'],['cheque','Cheque'],['tarjeta','Tarjeta'],['otro','Otro']];
+function selectFormaCobro(id,sel='efectivo'){return `<select id="${id}">${FORMAS_COBRO.map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('')}</select>`;}
+function estadoCobro(p){const t=parseFloat(p.total||0),c=parseFloat(p.cobrado||0);if(['cancelado','no_entregado'].includes(p.estado))return '—';if(c>=t&&t>0)return badge('cobrado');if(c>0)return badge('parcial');return badge('sin_cobrar');}
 
 // ══════════════════════════════════════════════════════════════
 //  PRESUPUESTOS (módulo opcional por cliente)
@@ -1821,7 +1853,10 @@ async function verCuenta(id, nombre, telefono){
 async function modalCobrar(id, nombre){
   openModal(`
     <h3>Registrar cobro — ${nombre}</h3>
-    <div class="field"><label>Monto *</label><input id="cob-monto" type="number" step="0.01" min="0.01" placeholder="0.00"/></div>
+    <div class="form-row">
+      <div class="field"><label>Monto *</label><input id="cob-monto" type="number" step="0.01" min="0.01" placeholder="0.00"/></div>
+      <div class="field"><label>Forma de pago *</label>${selectFormaCobro('cob-forma')}</div>
+    </div>
     <div class="field"><label>Descripción</label><input id="cob-desc" placeholder="Ej: Pago transferencia 22/05"/></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
@@ -1834,7 +1869,7 @@ async function registrarCobro(id){
   const desc=document.getElementById('cob-desc').value||null;
   if(!monto||monto<=0){toast('Ingresá un monto válido','err');return;}
   try{
-    await api(`/api/v1/cuentas-corrientes/${id}/cobrar`,{method:'POST',body:JSON.stringify({monto,descripcion:desc})});
+    await api(`/api/v1/cuentas-corrientes/${id}/cobrar`,{method:'POST',body:JSON.stringify({monto,descripcion:desc,forma_pago:document.getElementById('cob-forma').value})});
     toast('Cobro registrado');closeModal();pgCuentas();
   }catch(e){toast(e.message,'err');}
 }
