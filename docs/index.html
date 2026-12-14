@@ -64,6 +64,9 @@ td{padding:11px 14px;vertical-align:middle}
 .b-pendiente{background:rgba(79,124,255,.12);color:var(--accent)}
 .b-en_ruta,.b-bloqueado{background:rgba(245,158,11,.12);color:var(--orange)}
 .b-no_entregado{background:rgba(255,107,107,.12);color:var(--warn)}
+.b-en_cartera{background:rgba(79,124,255,.12);color:var(--accent)}
+.b-depositado,.b-endosado{background:rgba(245,158,11,.12);color:var(--orange)}
+.b-acreditado{background:rgba(0,212,170,.12);color:var(--accent2)}
 .b-cobrado{background:rgba(0,212,170,.12);color:var(--accent2)}
 .b-parcial{background:rgba(245,158,11,.12);color:var(--orange)}
 .b-sin_cobrar{background:rgba(123,130,160,.12);color:var(--muted)}
@@ -202,6 +205,7 @@ td{padding:11px 14px;vertical-align:middle}
     <div class="nav-item disabled"><span class="nav-icon">🚚</span>Rutas</div>
     <div class="nav-item" data-page="remitos" onclick="goTo(this)"><span class="nav-icon">📄</span>Remitos</div>
     <div class="nav-item" data-page="cuentas" onclick="goTo(this)"><span class="nav-icon">💰</span>Cuentas corrientes</div>
+    <div class="nav-item" data-page="recibidos" onclick="goTo(this)"><span class="nav-icon">📥</span>Cheques recibidos</div>
     <div class="nav-item" data-page="cheques" onclick="goTo(this)"><span class="nav-icon">🏦</span>Cheques emitidos</div>
     <div class="nav-item" data-page="proveedores" onclick="goTo(this)"><span class="nav-icon">🏭</span>Proveedores</div>
     <div class="nav-item" data-page="gastos" onclick="goTo(this)"><span class="nav-icon">💸</span>Gastos</div>
@@ -270,7 +274,7 @@ async function cargarConfigCliente(){
 }
 if(MISMO_ORIGEN)cargarConfigCliente();
 // Módulos activos del cliente (clientes/<id>.yaml): oculta del menú los apagados
-const MODULO_DE_PAGINA={presupuestos:'presupuestos',remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
+const MODULO_DE_PAGINA={presupuestos:'presupuestos',recibidos:'cheques',remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
 async function aplicarConfigCliente(){
   try{
     const cfg=await cargarConfigCliente();
@@ -315,8 +319,8 @@ async function api(path,opts={}){
 }
 
 // ── ROUTER ───────────────────────────────────────────────────
-const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
-const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
+const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',recibidos:'Cheques recibidos',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
+const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,recibidos:pgRecibidos,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
 function goTo(el){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   el.classList.add('active');
@@ -1117,8 +1121,9 @@ function modalCobrarPedido(id,falta){
     <p class="muted" style="font-size:12px;margin-bottom:12px">Falta cobrar $${falta.toLocaleString('es-AR',{minimumFractionDigits:2})}. Si se cobra en el momento (contado), la deuda y el cobro se registran juntos.</p>
     <div class="form-row">
       <div class="field"><label>Monto *</label><input id="cp-monto" type="number" step="0.01" min="0.01" value="${falta.toFixed(2)}"/></div>
-      <div class="field"><label>Forma de pago *</label>${selectFormaCobro('cp-forma')}</div>
+      <div class="field"><label>Forma de pago *</label>${selectFormaCobro('cp-forma','efectivo','cp')}</div>
     </div>
+    ${camposCheque('cp')}
     <div class="field"><label>Observaciones</label><input id="cp-obs" placeholder="Ej: transferencia del 14/12"/></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
@@ -1129,7 +1134,8 @@ async function registrarCobroPedido(id){
   const monto=parseFloat(document.getElementById('cp-monto').value);
   if(!monto||monto<=0){toast('Ingresá un monto válido','err');return;}
   const b={pedido_id:id,monto,forma_pago:document.getElementById('cp-forma').value,observaciones:document.getElementById('cp-obs').value||null};
-  try{await api('/api/v1/cobros/',{method:'POST',body:JSON.stringify(b)});toast('Cobro registrado');closeModal();pgPedidos();}catch(e){toast(e.message,'err');}
+  try{
+    if(b.forma_pago==='cheque'&&usaCartera())b.cheque=leerCheque('cp',monto);await api('/api/v1/cobros/',{method:'POST',body:JSON.stringify(b)});toast('Cobro registrado');closeModal();pgPedidos();}catch(e){toast(e.message,'err');}
 }
 
 async function patchPedido(id,estado){
@@ -1286,8 +1292,94 @@ function generarOpcionesProductos(prods){
 }
 
 const FORMAS_COBRO=[['efectivo','Efectivo'],['transferencia','Transferencia'],['cheque','Cheque'],['tarjeta','Tarjeta'],['otro','Otro']];
-function selectFormaCobro(id,sel='efectivo'){return `<select id="${id}">${FORMAS_COBRO.map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('')}</select>`;}
+function selectFormaCobro(id,sel='efectivo',px=''){return `<select id="${id}" onchange="toggleCheque('${px}',this.value)">${FORMAS_COBRO.map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('')}</select>`;}
 function estadoCobro(p){const t=parseFloat(p.total||0),c=parseFloat(p.cobrado||0);if(['cancelado','no_entregado'].includes(p.estado))return '—';if(c>=t&&t>0)return badge('cobrado');if(c>0)return badge('parcial');return badge('sin_cobrar');}
+
+// ══════════════════════════════════════════════════════════════
+//  CHEQUES RECIBIDOS (cartera) — módulo cheques
+// ══════════════════════════════════════════════════════════════
+function camposCheque(px){
+  return `<div id="${px}-chq" style="display:none;border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.7px">Datos del cheque (entra a la cartera)</div>
+    <div class="form-row">
+      <div class="field"><label>Tipo</label><select id="${px}-ch-tipo"><option value="fisico">Físico</option><option value="echeq">eCheq</option></select></div>
+      <div class="field"><label>Banco *</label><input id="${px}-ch-banco"/></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Número *</label><input id="${px}-ch-numero"/></div>
+      <div class="field"><label>Sucursal</label><input id="${px}-ch-suc"/></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Librador</label><input id="${px}-ch-lib"/></div>
+      <div class="field"><label>CUIT librador</label><input id="${px}-ch-cuit"/></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Fecha de emisión</label><input id="${px}-ch-emi" type="date"/></div>
+      <div class="field"><label>Fecha de pago *</label><input id="${px}-ch-pago" type="date"/></div>
+    </div>
+  </div>`;
+}
+function usaCartera(){return !CONFIG_CLIENTE||CONFIG_CLIENTE.modulos?.cheques!==false;}
+function toggleCheque(px,forma){const d=document.getElementById(`${px}-chq`);if(d)d.style.display=(forma==='cheque'&&usaCartera())?'':'none';}
+function leerCheque(px,monto){
+  const v=k=>document.getElementById(`${px}-ch-${k}`)?.value||null;
+  if(!v('banco')||!v('numero')||!v('pago'))throw new Error('Completá banco, número y fecha de pago del cheque');
+  return {tipo:v('tipo'),banco:v('banco'),numero:v('numero'),sucursal:v('suc'),librador:v('lib'),cuit_librador:v('cuit'),fecha_emision:v('emi'),fecha_pago:v('pago'),monto};
+}
+
+async function pgRecibidos(){
+  document.getElementById('topbar-actions').innerHTML='';
+  try{
+    const [cheques,alertas,clientes]=await Promise.all([api('/api/v1/cheques-recibidos/'),api('/api/v1/cheques-recibidos/alertas'),api('/api/v1/clientes/')]);
+    const nom={};clientes.forEach(c=>nom[c.id]=c.razon_social);
+    const enCartera=cheques.filter(c=>c.estado==='en_cartera');
+    const sum=l=>l.reduce((s,c)=>s+parseFloat(c.monto),0);
+    window._crCheques=cheques;
+    setContent(`
+      <div class="stats-row" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat-card"><div class="stat-label">En cartera</div><div class="stat-value" style="font-size:22px">${fmtAR(sum(enCartera))}</div><div class="stat-sub">${enCartera.length} cheques</div></div>
+        <div class="stat-card"><div class="stat-label">Para depositar (7 días)</div><div class="stat-value" style="font-size:22px;color:var(--accent)">${alertas.para_depositar.length}</div><div class="stat-sub">${fmtAR(sum(alertas.para_depositar))}</div></div>
+        <div class="stat-card"><div class="stat-label">Plazo de 30 días por vencer</div><div class="stat-value" style="font-size:22px;color:var(--orange)">${alertas.por_vencer_plazo.length}</div></div>
+        <div class="stat-card"><div class="stat-label">Plazo vencido</div><div class="stat-value" style="font-size:22px;color:var(--warn)">${alertas.plazo_vencido.length}</div></div>
+      </div>
+      <div class="section-header"><h3>${cheques.length} cheques recibidos</h3>
+        <input class="search-input" placeholder="Buscar…" oninput="filtrar(this.value,'cr-tbody')"/></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fecha de pago</th><th>Banco · N°</th><th>Librador</th><th>Cliente</th><th>Monto</th><th>Límite depósito</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="cr-tbody">
+          ${cheques.map(c=>`<tr>
+            <td>${fechaAR(c.fecha_pago)}</td>
+            <td>${esc(c.banco)} · <span class="mono">${esc(c.numero)}</span>${c.tipo==='echeq'?' <span class="badge b-enviado">eCheq</span>':''}</td>
+            <td>${esc(c.librador||'—')}</td>
+            <td>${esc(nom[c.cliente_id]||'—')}</td>
+            <td class="mono">${fmtAR(c.monto)}</td>
+            <td>${fechaAR(c.fecha_limite_deposito)}</td>
+            <td>${badge(c.estado)}</td>
+            <td style="white-space:nowrap">${accionesCheque(c)}</td>
+          </tr>`).join('')||'<tr><td colspan="8" class="empty">Sin cheques. Entran al registrar un cobro con forma de pago cheque.</td></tr>'}
+        </tbody>
+      </table></div>`);
+  }catch(e){setContent(`<div class="empty">⚠️ ${e.message}</div>`);}
+}
+function accionesCheque(c){
+  const b=(est,txt,cls='btn-ghost')=>`<button class="btn ${cls} btn-sm" onclick="estadoChequeRecibido('${c.id}','${est}')">${txt}</button>`;
+  if(c.estado==='en_cartera')return b('depositado','Depositar')+` <button class="btn btn-ghost btn-sm" onclick="modalEndoso('${c.id}')">Endosar</button>`;
+  if(c.estado==='depositado')return b('acreditado','✓ Acreditado','btn-success')+' '+b('rechazado','Rechazado','btn-danger');
+  if(c.estado==='endosado')return b('rechazado','Rechazado','btn-danger');
+  return '';
+}
+async function estadoChequeRecibido(id,estado,extra={}){
+  if(estado==='rechazado'&&!confirm('El cheque rechazado vuelve a cargar la deuda en la cuenta del cliente. ¿Continuar?'))return;
+  try{await api(`/api/v1/cheques-recibidos/${id}/estado`,{method:'PATCH',body:JSON.stringify({estado,...extra})});toast(`Cheque ${estado}`);closeModal();pgRecibidos();}catch(e){toast(e.message,'err');}
+}
+async function modalEndoso(id){
+  let provs=[];try{provs=await api('/api/v1/proveedores/');}catch(e){}
+  openModal(`<h3>Endosar cheque a un proveedor</h3>
+    <div class="field"><label>Proveedor *</label><select id="en-prov"><option value="">Elegí…</option>${provs.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>
+    <div class="field"><label>Observaciones</label><input id="en-obs" placeholder="Ej: pago factura 0001-123"/></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+    <button class="btn btn-primary" onclick="(()=>{const p=document.getElementById('en-prov').value;if(!p){toast('Elegí el proveedor','err');return;}estadoChequeRecibido('${id}','endosado',{proveedor_id:p,observaciones:document.getElementById('en-obs').value||null});})()">Endosar</button></div>`);
+}
 
 // ══════════════════════════════════════════════════════════════
 //  PRESUPUESTOS (módulo opcional por cliente)
@@ -1855,8 +1947,9 @@ async function modalCobrar(id, nombre){
     <h3>Registrar cobro — ${nombre}</h3>
     <div class="form-row">
       <div class="field"><label>Monto *</label><input id="cob-monto" type="number" step="0.01" min="0.01" placeholder="0.00"/></div>
-      <div class="field"><label>Forma de pago *</label>${selectFormaCobro('cob-forma')}</div>
+      <div class="field"><label>Forma de pago *</label>${selectFormaCobro('cob-forma','efectivo','cob')}</div>
     </div>
+    ${camposCheque('cob')}
     <div class="field"><label>Descripción</label><input id="cob-desc" placeholder="Ej: Pago transferencia 22/05"/></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
@@ -1869,7 +1962,10 @@ async function registrarCobro(id){
   const desc=document.getElementById('cob-desc').value||null;
   if(!monto||monto<=0){toast('Ingresá un monto válido','err');return;}
   try{
-    await api(`/api/v1/cuentas-corrientes/${id}/cobrar`,{method:'POST',body:JSON.stringify({monto,descripcion:desc,forma_pago:document.getElementById('cob-forma').value})});
+    const forma=document.getElementById('cob-forma').value;
+    const b={monto,descripcion:desc,forma_pago:forma};
+    if(forma==='cheque'&&usaCartera())b.cheque=leerCheque('cob',monto);
+    await api(`/api/v1/cuentas-corrientes/${id}/cobrar`,{method:'POST',body:JSON.stringify(b)});
     toast('Cobro registrado');closeModal();pgCuentas();
   }catch(e){toast(e.message,'err');}
 }

@@ -95,9 +95,20 @@ def revertir_deuda(db: Session, pedidos: Iterable, referencia_tipo: str, referen
         _movimiento(db, cliente_id, "credito", monto, "anulacion", referencia_id, descripcion, usuario_id)
 
 
+def validar_cheque(forma_pago: str, cheque, cfg) -> bool:
+    """True si el cobro lleva cheque a la cartera (forma cheque y módulo cheques activo)."""
+    from fastapi import HTTPException
+    cartera = forma_pago == "cheque" and cfg.modulo_activo("cheques")
+    if cartera and cheque is None:
+        raise HTTPException(status_code=422, detail="Cargá los datos del cheque: entra a la cartera de cheques")
+    if not cartera and cheque is not None:
+        raise HTTPException(status_code=422, detail="Los datos de cheque van solo con forma de pago cheque")
+    return cartera
+
+
 def registrar_cobro(
     db: Session, cliente_id, monto: Decimal, forma_pago: str, usuario_id=None,
-    pedido=None, observaciones: Optional[str] = None,
+    pedido=None, observaciones: Optional[str] = None, cheque=None,
 ) -> Cobro:
     """Registra el cobro y baja la deuda. Si es de un pedido sin deuda todavía, la genera primero."""
     if pedido is not None and not pedido.deuda_registrada:
@@ -119,4 +130,14 @@ def registrar_cobro(
         f"Cobro de ${monto:,.2f} en {forma_pago}",
         {"cliente_id": cliente_id, "pedido_id": cobro.pedido_id, "monto": monto, "forma_pago": forma_pago},
     )
+    if cheque is not None:
+        from app.modules.cheques.recibidos_model import ChequeRecibido
+        ch = ChequeRecibido(**cheque.model_dump(), cliente_id=str(cliente_id), cobro_id=cobro.id)
+        db.add(ch)
+        db.flush()
+        registrar_evento(
+            db, "cheque_recibido.alta", "cheques_recibidos", ch.id,
+            f"Cheque N° {ch.numero} ({ch.banco}) en cartera por ${ch.monto:,.2f}",
+            {"cobro_id": cobro.id, "cliente_id": cliente_id},
+        )
     return cobro

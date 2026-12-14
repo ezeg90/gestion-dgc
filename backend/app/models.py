@@ -20,3 +20,4 @@ from app.modules.config_negocio.model import ConfigNegocio  # noqa: F401
 from app.modules.presupuestos.model import Presupuesto, PresupuestoItem  # noqa: F401
 from app.modules.auditoria.model import Auditoria  # noqa: F401
 from app.modules.cobros.model import Cobro  # noqa: F401
+from app.modules.cheques.recibidos_model import ChequeRecibido  # noqa: F401

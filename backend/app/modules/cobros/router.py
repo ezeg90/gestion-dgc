@@ -5,12 +5,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.cliente_config import ClienteConfig, get_cliente
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.modules.clientes.model import Cliente
 from app.modules.cobros.model import Cobro
 from app.modules.cobros.schemas import CobroCreate, CobroOut
-from app.modules.cobros.servicio import registrar_cobro, total_pedido
+from app.modules.cobros.servicio import registrar_cobro, total_pedido, validar_cheque
 from app.modules.pedidos.model import Pedido
 from app.modules.usuarios.model import Usuario
 
@@ -37,7 +38,13 @@ def crear_cobro(
     data: CobroCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    cfg: ClienteConfig = Depends(get_cliente),
 ):
+    cartera = validar_cheque(data.forma_pago, data.cheque, cfg)
+    if cartera and data.monto is None:
+        data.monto = data.cheque.monto
+    if cartera and data.monto != data.cheque.monto:
+        raise HTTPException(status_code=422, detail="El monto del cobro debe ser igual al del cheque")
     pedido = None
     if data.pedido_id:
         pedido = db.query(Pedido).filter(Pedido.id == str(data.pedido_id)).first()
@@ -64,6 +71,7 @@ def crear_cobro(
     cobro = registrar_cobro(
         db, cliente_id, Decimal(str(monto)), data.forma_pago,
         usuario_id=current_user.id, pedido=pedido, observaciones=data.observaciones,
+        cheque=data.cheque if cartera else None,
     )
     db.commit()
     db.refresh(cobro)

@@ -54,7 +54,7 @@ def test_anular_remito_devuelve_la_deuda(http):
 
 
 def test_sin_remitos_la_deuda_nace_al_entregar(crear_http):
-    http = crear_http(modulos={"remitos": False, "cuentas_corrientes": False})
+    http = crear_http(modulos={"remitos": False, "cuentas_corrientes": False, "cheques": False})
     cliente_id, ped = _setup(http, "300")
     assert http.get("/api/v1/cuentas-corrientes/").status_code == 404  # módulo apagado
     assert http.patch(f"/api/v1/pedidos/{ped['id']}", json={"estado": "entregado"}).status_code == 200

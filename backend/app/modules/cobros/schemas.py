@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.cheques.recibidos_schemas import ChequeRecibidoDatos
+
 FormaCobro = Literal["efectivo", "transferencia", "cheque", "tarjeta", "otro"]
 
 
@@ -14,6 +16,8 @@ class CobroCreate(BaseModel):
     monto:         Optional[Decimal] = Field(None, gt=0)  # con pedido: por defecto, lo que falta cobrar
     forma_pago:    FormaCobro
     observaciones: Optional[str] = None
+    # Con forma de pago cheque y el módulo cheques activo: el cheque entra a la cartera
+    cheque:        Optional[ChequeRecibidoDatos] = None
 
 
 class CobroOut(BaseModel):
