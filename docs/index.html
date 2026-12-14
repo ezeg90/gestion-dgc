@@ -211,6 +211,7 @@ td{padding:11px 14px;vertical-align:middle}
     <div class="nav-item" data-page="gastos" onclick="goTo(this)"><span class="nav-icon">💸</span>Gastos</div>
     <div class="nav-item" data-page="contabilidad" onclick="goTo(this)"><span class="nav-icon">📒</span>Contabilidad</div>
     <div class="nav-item" data-page="estadoresultados" onclick="goTo(this)"><span class="nav-icon">📊</span>Estado de Resultados</div>
+    <div class="nav-item" data-page="importar" id="nav-importar" onclick="goTo(this)" style="display:none"><span class="nav-icon">⬆️</span>Importar datos</div>
     <div class="nav-item" data-page="auditoria" id="nav-auditoria" onclick="goTo(this)" style="display:none"><span class="nav-icon">🔎</span>Auditoría</div>
   </nav>
   <div class="sidebar-footer">
@@ -304,6 +305,7 @@ async function doLogin(){
     document.getElementById('user-role').textContent=d.usuario.rol;
     document.getElementById('user-av').textContent=d.usuario.nombre[0].toUpperCase();
     document.getElementById('nav-auditoria').style.display=d.usuario.rol==='admin'?'':'none';
+    document.getElementById('nav-importar').style.display=d.usuario.rol==='admin'?'':'none';
     document.getElementById('login-screen').style.display='none';
     await aplicarConfigCliente();
     goTo(document.querySelector('.nav-item[data-page="dashboard"]'));
@@ -320,8 +322,8 @@ async function api(path,opts={}){
 }
 
 // ── ROUTER ───────────────────────────────────────────────────
-const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',recibidos:'Cheques recibidos',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',contabilidad:'Contabilidad',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
-const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,recibidos:pgRecibidos,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,contabilidad:pgContabilidad,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
+const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',recibidos:'Cheques recibidos',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',contabilidad:'Contabilidad',estadoresultados:'Estado de Resultados',importar:'Importar datos',auditoria:'Auditoría'};
+const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,recibidos:pgRecibidos,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,contabilidad:pgContabilidad,estadoresultados:pgEstadoResultados,importar:pgImportar,auditoria:pgAuditoria};
 function goTo(el){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   el.classList.add('active');
@@ -1442,6 +1444,53 @@ async function exportarDiario(){
     a.href=URL.createObjectURL(blob);a.download=(r.headers.get('content-disposition')||'').split('filename="')[1]?.replace('"','')||'libro-diario.csv';
     a.click();URL.revokeObjectURL(a.href);
   }catch(e){toast(e.message,'err');}
+}
+
+// ══════════════════════════════════════════════════════════════
+//  IMPORTAR DATOS (solo admin): planilla modelo + carga paso a paso
+// ══════════════════════════════════════════════════════════════
+const PASOS_IMPORT=[
+  ['productos','Productos','Nombre, tipo, unidad, categoría y costo. Si el producto ya existe, se actualiza.'],
+  ['precios','Precios','Una fila por lista y producto. Las listas nuevas se crean solas.'],
+  ['clientes','Clientes','Razón social, CUIT, IVA, contacto y la lista de precios que usa.'],
+  ['saldos','Saldos iniciales','Lo que debe cada cliente hoy (negativo si tiene saldo a favor).'],
+];
+let _impArchivo=null;
+function pgImportar(){
+  document.getElementById('topbar-actions').innerHTML=`<button class="btn btn-primary" onclick="bajarPlanillaModelo()">⬇ Bajar planilla modelo</button>`;
+  setContent(`<p class="muted" style="font-size:13px;margin-bottom:14px;max-width:760px">Completá la planilla modelo (o subí tu propio Excel o CSV con los mismos títulos de columna) y cargala <strong>en este orden</strong>. En cada paso primero ves qué se va a cargar y qué filas tienen errores; nada se guarda hasta que confirmás.</p>
+    <div class="field" style="max-width:520px;margin-bottom:18px"><label>Archivo (.xlsx o .csv)</label><input type="file" id="imp-archivo" accept=".xlsx,.csv" onchange="_impArchivo=this.files[0]"/></div>
+    ${PASOS_IMPORT.map(([k,t,d],i)=>`<div class="table-wrap" style="margin-bottom:12px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><strong>${i+1}. ${t}</strong><div class="muted" style="font-size:12px">${d}</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="importarPaso('${k}',false)">Ver qué se carga</button>
+      <button class="btn btn-primary btn-sm" id="imp-ok-${k}" style="display:none" onclick="importarPaso('${k}',true)">Confirmar carga</button></div>
+      <div id="imp-res-${k}" style="margin-top:10px"></div></div>`).join('')}`);
+}
+async function bajarPlanillaModelo(){
+  try{
+    const r=await fetch(`${API}/api/v1/importacion/planilla-modelo`,{headers:{'Authorization':`Bearer ${TOKEN}`}});
+    if(!r.ok)throw new Error('No se pudo bajar la planilla');
+    const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='planilla-modelo-SGI.xlsx';a.click();URL.revokeObjectURL(a.href);
+  }catch(e){toast(e.message,'err');}
+}
+async function importarPaso(tipo,confirmar){
+  const res=document.getElementById(`imp-res-${tipo}`),ok=document.getElementById(`imp-ok-${tipo}`);
+  if(!_impArchivo){toast('Elegí primero el archivo','err');return;}
+  const fd=new FormData();fd.append('archivo',_impArchivo);
+  res.innerHTML='<span class="muted">Procesando…</span>';
+  try{
+    const r=await fetch(`${API}/api/v1/importacion/${tipo}?confirmar=${confirmar}`,{method:'POST',body:fd,headers:{'Authorization':`Bearer ${TOKEN}`}});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.detail||'Error');
+    const malas=d.filas.filter(f=>f.errores.length);
+    const resumen=confirmar
+      ?`✓ Listo. Nuevos: ${d.a_crear} · Actualizados: ${d.a_actualizar}${d.con_errores?` · Omitidos por errores: ${d.con_errores}`:''}`
+      :`Nuevos: ${d.a_crear} · Actualizados: ${d.a_actualizar} · ${d.con_errores?`Con errores (no se cargan): ${d.con_errores}`:'Sin errores'}`;
+    res.innerHTML=`<div style="font-size:13px;margin-bottom:6px;color:${confirmar?'var(--green,#22c55e)':'inherit'}">${resumen}</div>`+
+      (malas.length?`<div class="table-wrap"><table><thead><tr><th>Fila</th><th>Dato</th><th>Problema</th></tr></thead><tbody>${malas.slice(0,50).map(f=>`<tr><td class="mono">${f.fila}</td><td>${esc(Object.values(f.datos).filter(v=>v).slice(0,2).join(' · '))}</td><td style="color:#f87171">${esc(f.errores.join('; '))}</td></tr>`).join('')}</tbody></table></div>`:'');
+    ok.style.display=(!confirmar&&(d.a_crear+d.a_actualizar)>0)?'':'none';
+    if(confirmar)toast('Datos cargados');
+  }catch(e){res.innerHTML='';toast(e.message,'err');ok.style.display='none';}
 }
 
 // ══════════════════════════════════════════════════════════════
