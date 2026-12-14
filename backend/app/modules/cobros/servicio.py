@@ -71,6 +71,8 @@ def registrar_deuda_de_pedidos(
         return None
     cliente_id = pendientes[0].cliente_id
     cc, mov = _movimiento(db, cliente_id, "debito", total, referencia_tipo, referencia_id, descripcion, usuario_id)
+    from app.modules.contabilidad.servicio import asiento_venta
+    asiento_venta(db, pendientes, descripcion, referencia_tipo, referencia_id)
     registrar_evento(
         db, f"cuenta_corriente.debito_{referencia_tipo}", "cuentas_corrientes", cc.id,
         f"{descripcion}: ${total:,.2f}",
@@ -93,6 +95,8 @@ def revertir_deuda(db: Session, pedidos: Iterable, referencia_tipo: str, referen
     if monto > 0:
         cliente_id = next(iter(pedidos)).cliente_id
         _movimiento(db, cliente_id, "credito", monto, "anulacion", referencia_id, descripcion, usuario_id)
+        from app.modules.contabilidad.servicio import contraasiento
+        contraasiento(db, referencia_tipo, referencia_id, descripcion)
 
 
 def validar_cheque(forma_pago: str, cheque, cfg) -> bool:
@@ -125,6 +129,8 @@ def registrar_cobro(
     db.add(cobro)
     db.flush()
     mov.referencia_id = cobro.id
+    from app.modules.contabilidad.servicio import asiento_cobro
+    asiento_cobro(db, cobro)
     registrar_evento(
         db, "cobro.alta", "cobros", cobro.id,
         f"Cobro de ${monto:,.2f} en {forma_pago}",

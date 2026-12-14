@@ -27,6 +27,7 @@ MODULOS_OPCIONALES: Dict[str, bool] = {
     "proveedores": True,
     "gastos": True,
     "reportes": True,
+    "contabilidad": True,
 }
 
 

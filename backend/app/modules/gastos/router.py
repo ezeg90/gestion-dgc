@@ -112,6 +112,10 @@ def crear_gasto(
         _impactar_cc_proveedor(db, gasto)
         gasto.estado = EstadoGasto.pagado  # queda registrado como pagado vía CC
 
+    from app.modules.contabilidad.servicio import asiento_gasto, asiento_pago_gasto
+    asiento_gasto(db, gasto)
+    if gasto.estado == EstadoGasto.pagado:
+        asiento_pago_gasto(db, gasto)
     db.commit()
     db.refresh(gasto)
     return GastoResponse(**_enrich_gasto(gasto, db))
@@ -215,6 +219,8 @@ def marcar_pagado(
     if g.estado != EstadoGasto.pendiente:
         raise HTTPException(400, f"El gasto está en estado '{g.estado.value}', no se puede marcar como pagado")
     g.estado = EstadoGasto.pagado
+    from app.modules.contabilidad.servicio import asiento_pago_gasto
+    asiento_pago_gasto(db, g)
     registrar_evento(db, "gasto.pago", "gastos", g.id, "Gasto marcado como pagado")
     db.commit()
     db.refresh(g)
@@ -233,6 +239,8 @@ def anular_gasto(
     if g.estado == EstadoGasto.anulado:
         raise HTTPException(400, "El gasto ya está anulado")
     g.estado = EstadoGasto.anulado
+    from app.modules.contabilidad.servicio import contraasiento
+    contraasiento(db, "gasto", g.id, f"Anulación del gasto: {g.concepto}")
     registrar_evento(db, "gasto.anulacion", "gastos", g.id, "Gasto anulado")
     db.commit()
     db.refresh(g)
@@ -250,5 +258,7 @@ def eliminar_gasto(
         raise HTTPException(404, "Gasto no encontrado")
     if g.estado == EstadoGasto.pagado:
         raise HTTPException(400, "No se puede eliminar un gasto pagado. Use anular.")
+    from app.modules.contabilidad.servicio import contraasiento
+    contraasiento(db, "gasto", g.id, f"Gasto eliminado: {g.concepto}")
     db.delete(g)
     db.commit()

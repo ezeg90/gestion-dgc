@@ -31,6 +31,7 @@ from app.modules.presupuestos.router import router as presupuestos_router
 from app.modules.config_cliente.router import router as config_cliente_router
 from app.modules.auditoria.router import router as auditoria_router
 from app.modules.cobros.router import router as cobros_router
+from app.modules.contabilidad.router import router as contabilidad_router
 from app.modules.comprobantes.router import router as comprobantes_router, publico as comprobantes_publico
 
 
@@ -77,6 +78,7 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
         "gastos": gastos_router,
         "reportes": reportes_router,
         "presupuestos": presupuestos_router,
+        "contabilidad": contabilidad_router,
     }
     for nombre, routers in MODULOS.items():
         if cliente.modulo_activo(nombre):

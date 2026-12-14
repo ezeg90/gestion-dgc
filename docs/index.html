@@ -209,6 +209,7 @@ td{padding:11px 14px;vertical-align:middle}
     <div class="nav-item" data-page="cheques" onclick="goTo(this)"><span class="nav-icon">🏦</span>Cheques emitidos</div>
     <div class="nav-item" data-page="proveedores" onclick="goTo(this)"><span class="nav-icon">🏭</span>Proveedores</div>
     <div class="nav-item" data-page="gastos" onclick="goTo(this)"><span class="nav-icon">💸</span>Gastos</div>
+    <div class="nav-item" data-page="contabilidad" onclick="goTo(this)"><span class="nav-icon">📒</span>Contabilidad</div>
     <div class="nav-item" data-page="estadoresultados" onclick="goTo(this)"><span class="nav-icon">📊</span>Estado de Resultados</div>
     <div class="nav-item" data-page="auditoria" id="nav-auditoria" onclick="goTo(this)" style="display:none"><span class="nav-icon">🔎</span>Auditoría</div>
   </nav>
@@ -274,7 +275,7 @@ async function cargarConfigCliente(){
 }
 if(MISMO_ORIGEN)cargarConfigCliente();
 // Módulos activos del cliente (clientes/<id>.yaml): oculta del menú los apagados
-const MODULO_DE_PAGINA={presupuestos:'presupuestos',recibidos:'cheques',remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
+const MODULO_DE_PAGINA={presupuestos:'presupuestos',contabilidad:'contabilidad',recibidos:'cheques',remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
 async function aplicarConfigCliente(){
   try{
     const cfg=await cargarConfigCliente();
@@ -319,8 +320,8 @@ async function api(path,opts={}){
 }
 
 // ── ROUTER ───────────────────────────────────────────────────
-const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',recibidos:'Cheques recibidos',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
-const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,recibidos:pgRecibidos,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
+const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',recibidos:'Cheques recibidos',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',contabilidad:'Contabilidad',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
+const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,recibidos:pgRecibidos,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,contabilidad:pgContabilidad,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
 function goTo(el){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   el.classList.add('active');
@@ -1381,6 +1382,66 @@ async function modalEndoso(id){
     <div class="field"><label>Observaciones</label><input id="en-obs" placeholder="Ej: pago factura 0001-123"/></div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
     <button class="btn btn-primary" onclick="(()=>{const p=document.getElementById('en-prov').value;if(!p){toast('Elegí el proveedor','err');return;}estadoChequeRecibido('${id}','endosado',{proveedor_id:p,observaciones:document.getElementById('en-obs').value||null});})()">Endosar</button></div>`);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  CONTABILIDAD: libro diario, sumas y saldos, plan de cuentas
+// ══════════════════════════════════════════════════════════════
+let _contTab='diario';
+async function pgContabilidad(){
+  const hoy=new Date().toISOString().slice(0,10), ini=hoy.slice(0,8)+'01';
+  document.getElementById('topbar-actions').innerHTML=`<input type="date" id="ct-desde" class="search-input" style="width:150px" value="${ini}"/> <input type="date" id="ct-hasta" class="search-input" style="width:150px" value="${hoy}"/> <button class="btn btn-ghost" onclick="renderContabilidad()">Ver</button> <button class="btn btn-primary" onclick="exportarDiario()">⬇ Exportar para el contador</button>`;
+  renderContabilidad();
+}
+function tabsCont(){
+  const t=(k,n)=>`<button class="btn ${_contTab===k?'btn-primary':'btn-ghost'} btn-sm" onclick="_contTab='${k}';renderContabilidad()">${n}</button>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:14px">${t('diario','Libro diario')}${t('saldos','Sumas y saldos')}${t('plan','Plan de cuentas')}</div>`;
+}
+function rangoCont(){const d=document.getElementById('ct-desde')?.value,h=document.getElementById('ct-hasta')?.value;return new URLSearchParams({...(d?{desde:d}:{}),...(h?{hasta:h}:{})}).toString();}
+async function renderContabilidad(){
+  try{
+    if(_contTab==='diario'){
+      const as=await api(`/api/v1/contabilidad/diario?${rangoCont()}`);
+      setContent(tabsCont()+`<p class="muted" style="font-size:12px;margin-bottom:10px">Los asientos se generan solos con cada venta, cobro, cheque y gasto.</p>
+        <div class="table-wrap"><table><thead><tr><th>N°</th><th>Fecha</th><th>Cuenta</th><th style="text-align:right">Debe</th><th style="text-align:right">Haber</th></tr></thead><tbody>
+        ${as.map(a=>`<tr style="background:rgba(79,124,255,.06)"><td class="mono">${a.numero}</td><td>${fechaAR(a.fecha)}</td><td colspan="3"><strong>${esc(a.descripcion)}</strong></td></tr>`+
+          a.lineas.map(l=>`<tr><td></td><td></td><td style="padding-left:${parseFloat(l.haber)>0?'34px':'14px'}">${l.cuenta_codigo} · ${esc(l.cuenta_nombre)}</td><td class="mono" style="text-align:right">${parseFloat(l.debe)?fmtAR(l.debe):''}</td><td class="mono" style="text-align:right">${parseFloat(l.haber)?fmtAR(l.haber):''}</td></tr>`).join('')).join('')
+          ||'<tr><td colspan="5" class="empty">Sin asientos en el período</td></tr>'}
+        </tbody></table></div>`);
+    }else if(_contTab==='saldos'){
+      const s=await api(`/api/v1/contabilidad/sumas-y-saldos?${rangoCont()}`);
+      setContent(tabsCont()+`<div class="table-wrap"><table><thead><tr><th>Cuenta</th><th style="text-align:right">Debe</th><th style="text-align:right">Haber</th><th style="text-align:right">Saldo</th></tr></thead><tbody>
+        ${s.cuentas.map(c=>`<tr><td>${c.codigo} · ${esc(c.nombre)}</td><td class="mono" style="text-align:right">${fmtAR(c.debe)}</td><td class="mono" style="text-align:right">${fmtAR(c.haber)}</td><td class="mono" style="text-align:right">${fmtAR(c.saldo)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin movimientos</td></tr>'}
+        <tr><td><strong>Totales</strong></td><td class="mono" style="text-align:right"><strong>${fmtAR(s.total_debe)}</strong></td><td class="mono" style="text-align:right"><strong>${fmtAR(s.total_haber)}</strong></td><td></td></tr>
+        </tbody></table></div>`);
+    }else{
+      const plan=await api('/api/v1/contabilidad/plan');
+      setContent(tabsCont()+`<div style="margin-bottom:10px"><button class="btn btn-ghost btn-sm" onclick="modalCuentaContable()">+ Agregar cuenta</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Código</th><th>Cuenta</th><th>Tipo</th></tr></thead><tbody>
+        ${plan.map(c=>`<tr><td class="mono">${c.codigo}</td><td style="padding-left:${14+(c.codigo.split('.').length-1)*14}px">${c.imputable?'':'<strong>'}${esc(c.nombre)}${c.imputable?'':'</strong>'}</td><td class="muted">${c.tipo}</td></tr>`).join('')}
+        </tbody></table></div>`);
+    }
+  }catch(e){setContent(`<div class="empty">⚠️ ${e.message}</div>`);}
+}
+function modalCuentaContable(){
+  openModal(`<h3>Agregar cuenta</h3>
+    <div class="form-row"><div class="field"><label>Código *</label><input id="cc-cod" placeholder="5.2.07"/></div>
+    <div class="field"><label>Tipo *</label><select id="cc-tipo">${['activo','pasivo','patrimonio','ingreso','egreso'].map(t=>`<option>${t}</option>`).join('')}</select></div></div>
+    <div class="field"><label>Nombre *</label><input id="cc-nom" placeholder="Gastos: alquiler"/></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="guardarCuentaContable()">Guardar</button></div>`);
+}
+async function guardarCuentaContable(){
+  const b={codigo:document.getElementById('cc-cod').value.trim(),nombre:document.getElementById('cc-nom').value.trim(),tipo:document.getElementById('cc-tipo').value};
+  try{await api('/api/v1/contabilidad/plan',{method:'POST',body:JSON.stringify(b)});toast('Cuenta agregada');closeModal();renderContabilidad();}catch(e){toast(e.message,'err');}
+}
+async function exportarDiario(){
+  try{
+    const r=await fetch(`${API}/api/v1/contabilidad/diario.csv?${rangoCont()}`,{headers:{'Authorization':`Bearer ${TOKEN}`}});
+    if(!r.ok)throw new Error('No se pudo exportar');
+    const blob=await r.blob(),a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=(r.headers.get('content-disposition')||'').split('filename="')[1]?.replace('"','')||'libro-diario.csv';
+    a.click();URL.revokeObjectURL(a.href);
+  }catch(e){toast(e.message,'err');}
 }
 
 // ══════════════════════════════════════════════════════════════

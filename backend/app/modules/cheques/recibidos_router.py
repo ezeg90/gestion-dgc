@@ -108,6 +108,8 @@ def cambiar_estado(
             f"Cheque rechazado N° {cheque.numero} ({cheque.banco})", current_user.id,
         )
 
+    from app.modules.contabilidad.servicio import asiento_cheque_recibido
+    asiento_cheque_recibido(db, cheque, cheque.estado, anterior)
     registrar_evento(
         db, "cheque_recibido.cambio_estado", "cheques_recibidos", cheque.id,
         f"Cheque N° {cheque.numero}: '{anterior}' → '{cheque.estado}'",
