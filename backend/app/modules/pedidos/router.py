@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from decimal import Decimal
 
+from app.core.cliente_config import ClienteConfig, get_cliente
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.auditoria import registrar_evento
@@ -79,6 +80,7 @@ def crear_pedido(
     data: PedidoCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    cfg: ClienteConfig = Depends(get_cliente),
 ):
     cliente = db.query(Cliente).filter(
         Cliente.id == str(data.cliente_id),
@@ -99,6 +101,11 @@ def crear_pedido(
             raise HTTPException(
                 status_code=404,
                 detail=f"Producto {item_data.producto_id} no encontrado o inactivo"
+            )
+        if producto.tipo not in cfg.tipos_permitidos:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Este sistema vende {cfg.modo_venta}: '{producto.nombre}' no se puede vender",
             )
 
         precio = resolver_precio(
