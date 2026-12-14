@@ -59,12 +59,7 @@ class RemitoDetalleOut(BaseModel):
     cliente_cuit:        Optional[str]
     cliente_condicion_iva: str
 
-    # Datos del emisor (constantes del negocio)
-    emisor_nombre:     str = "Don Gimenez - Fábrica de Chacinados"
-    emisor_direccion:  str = "Independencia Norte 3644"
-    emisor_localidad:  str = "San Francisco, Córdoba"
-    emisor_cuit:       str = "27-26309348-3"
-    emisor_telefono:   str = "3564-508470"
+    cliente_telefono:    Optional[str] = None
 
     # Items consolidados
     items:           List[RemitoItemOut]

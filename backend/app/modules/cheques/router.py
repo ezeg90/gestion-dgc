@@ -246,6 +246,9 @@ def cambiar_estado(
     cheque.estado = data.estado
     if data.observaciones:
         cheque.observaciones = data.observaciones
+    if data.estado == EstadoChequeEmitido.debitado:
+        from app.modules.contabilidad.servicio import asiento_cheque_emitido_debitado
+        asiento_cheque_emitido_debitado(db, cheque)
 
     db.commit()
     db.refresh(cheque)

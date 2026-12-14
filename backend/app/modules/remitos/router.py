@@ -94,6 +94,7 @@ def obtener_remito(
         cliente_localidad=cliente.localidad if cliente else None,
         cliente_cuit=cliente.cuit if cliente else None,
         cliente_condicion_iva=cliente.condicion_iva if cliente else "—",
+        cliente_telefono=cliente.telefono if cliente else None,
         items=items, total=total, forma_pago=forma_pago,
         pedido_ids=[rp.pedido_id for rp in remito.remito_pedidos]
     )
@@ -125,7 +126,9 @@ def crear_remito(
                 detail="Todos los pedidos del remito deben ser del mismo cliente"
             )
         # Verificar que no tenga ya un remito
-        ya_en_remito = db.query(RemitoPedido).filter(RemitoPedido.pedido_id == str(pid)).first()
+        ya_en_remito = db.query(RemitoPedido).join(Remito).filter(
+            RemitoPedido.pedido_id == str(pid), Remito.estado != "anulado",
+        ).first()
         if ya_en_remito:
             raise HTTPException(
                 status_code=400,
@@ -184,6 +187,12 @@ def actualizar_remito(
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(remito, field, value)
 
+    if remito.estado == "anulado" and estado_anterior != "anulado":
+        # Anular el remito devuelve su deuda y libera los pedidos para otro remito
+        from app.modules.cobros.servicio import revertir_deuda
+        pedidos = [rp.pedido for rp in remito.remito_pedidos]
+        if pedidos:
+            revertir_deuda(db, pedidos, "remito", remito.id, f"Anulación del remito {remito.numero}", remito.usuario_id)
     if remito.estado != estado_anterior:
         accion = "remito.anulacion" if remito.estado == "anulado" else "remito.cambio_estado"
         registrar_evento(
@@ -203,46 +212,8 @@ def actualizar_remito(
 
 
 def _registrar_debito_por_remito(remito, pedidos, db):
-    """Genera automáticamente el débito en cuenta corriente al emitir un remito"""
-    from app.modules.cuentas_corrientes.model import CuentaCorriente, MovimientoCuentaCorriente
-    from decimal import Decimal
-
-    cc = db.query(CuentaCorriente).filter(
-        CuentaCorriente.cliente_id == str(remito.cliente_id)
-    ).first()
-    if not cc:
-        return  # cliente sin cuenta corriente, no hacer nada
-
-    total = sum(
-        Decimal(str(item.subtotal))
-        for pedido in pedidos
-        for item in pedido.items
+    """Genera la deuda en cuenta corriente al emitir un remito (solo de pedidos sin deuda previa)."""
+    from app.modules.cobros.servicio import registrar_deuda_de_pedidos
+    registrar_deuda_de_pedidos(
+        db, pedidos, "remito", remito.id, f"Remito {remito.numero}", remito.usuario_id,
     )
-    if total <= 0:
-        return
-
-    mov = MovimientoCuentaCorriente(
-        cuenta_corriente_id=str(cc.id),
-        tipo="debito",
-        monto=total,
-        referencia_tipo="remito",
-        referencia_id=remito.id,
-        descripcion=f"Remito {remito.numero}",
-        usuario_id=str(remito.usuario_id) if remito.usuario_id else None,
-    )
-    db.add(mov)
-    registrar_evento(
-        db, "cuenta_corriente.debito_remito", "cuentas_corrientes", cc.id,
-        f"Débito automático por remito {remito.numero}: ${total:,.2f}",
-        {"remito_id": remito.id, "monto": total},
-    )
-
-    # Recalcular saldo
-    movs = db.query(MovimientoCuentaCorriente).filter(
-        MovimientoCuentaCorriente.cuenta_corriente_id == cc.id
-    ).all()
-    cc.saldo_actual = sum(
-        Decimal(str(m.monto)) if m.tipo == "debito" else -Decimal(str(m.monto))
-        for m in movs
-    ) + total  # incluir el que acabamos de agregar
-    db.add(cc)

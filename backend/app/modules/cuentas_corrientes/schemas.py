@@ -1,5 +1,6 @@
 from uuid import UUID
 from typing import Optional, List, Literal
+from app.modules.cheques.recibidos_schemas import ChequeRecibidoDatos
 from pydantic import BaseModel
 from decimal import Decimal
 from datetime import datetime
@@ -53,7 +54,8 @@ class CuentaResumenOut(BaseModel):
 class RegistrarCobroRequest(BaseModel):
     monto:       Decimal
     descripcion: Optional[str] = None
-    # referencia_id puede ser un cheque, transferencia, etc. — se expande en v2
+    forma_pago:  Literal["efectivo", "transferencia", "cheque", "tarjeta", "otro"] = "efectivo"
+    cheque:      Optional[ChequeRecibidoDatos] = None
 
 
 class AjusteManualRequest(BaseModel):

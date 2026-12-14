@@ -27,7 +27,22 @@ MODULOS_OPCIONALES: Dict[str, bool] = {
     "proveedores": True,
     "gastos": True,
     "reportes": True,
+    "contabilidad": True,
 }
+
+
+class Emisor(BaseModel):
+    """Datos del negocio que se imprimen en presupuestos, pedidos y remitos."""
+    model_config = ConfigDict(extra="forbid")
+
+    razon_social:  Optional[str] = None
+    rubro:         Optional[str] = None
+    direccion:     Optional[str] = None
+    localidad:     Optional[str] = None
+    cuit:          Optional[str] = None
+    condicion_iva: Optional[str] = None
+    telefono:      Optional[str] = None
+    email:         Optional[str] = None
 
 
 class ClienteConfig(BaseModel):
@@ -38,6 +53,9 @@ class ClienteConfig(BaseModel):
     modo_venta: ModoVenta = "mixto"
     modulos: Dict[str, bool] = Field(default_factory=dict)
     cors_origins: List[str] = Field(default_factory=list)
+    emisor: Emisor = Field(default_factory=Emisor)
+    # Logo del cliente: archivo dentro de clientes/logos/ (png, jpg o svg)
+    logo: Optional[str] = None
     # Datos de operación (los usan los workflows y el tablero, no la API)
     url: Optional[str] = None             # URL pública del panel/API del cliente
     render_servicio: Optional[str] = None  # nombre del servicio en Render si no es sgi-<id>
@@ -97,3 +115,13 @@ def get_cliente_config() -> ClienteConfig:
 def get_cliente(request: Request) -> ClienteConfig:
     """Dependency: configuración del cliente con la que se creó la app."""
     return getattr(request.app.state, "cliente", None) or get_cliente_config()
+
+
+def ruta_logo(cliente: ClienteConfig) -> Optional[Path]:
+    if not cliente.logo:
+        return None
+    ruta = (Path(settings.CLIENTES_DIR) / "logos" / cliente.logo).resolve()
+    base = (Path(settings.CLIENTES_DIR) / "logos").resolve()
+    if base not in ruta.parents or not ruta.is_file():
+        return None
+    return ruta

@@ -4,6 +4,7 @@ from sqlalchemy import desc
 from typing import List, Optional
 from decimal import Decimal
 
+from app.core.cliente_config import ClienteConfig, get_cliente
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.auditoria import registrar_evento
@@ -115,6 +116,7 @@ def registrar_cobro(
     data: RegistrarCobroRequest,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    cfg: ClienteConfig = Depends(get_cliente),
 ):
     cc = db.query(CuentaCorriente).filter(CuentaCorriente.id == cuenta_id).first()
     if not cc:
@@ -122,19 +124,15 @@ def registrar_cobro(
     if data.monto <= 0:
         raise HTTPException(status_code=422, detail="El monto debe ser mayor a cero")
 
-    mov = MovimientoCuentaCorriente(
-        cuenta_corriente_id=str(cc.id),
-        tipo="credito",
-        monto=data.monto,
-        referencia_tipo="cobro",
-        descripcion=data.descripcion or f"Cobro de ${data.monto:,.2f}",
-        usuario_id=str(current_user.id),
+    from app.modules.cobros.servicio import registrar_cobro as _registrar_cobro, validar_cheque
+    cartera = validar_cheque(data.forma_pago, data.cheque, cfg)
+    if cartera and data.cheque.monto != data.monto:
+        raise HTTPException(status_code=422, detail="El monto del cobro debe ser igual al del cheque")
+    _registrar_cobro(
+        db, cc.cliente_id, data.monto, data.forma_pago,
+        usuario_id=current_user.id, observaciones=data.descripcion,
+        cheque=data.cheque if cartera else None,
     )
-    db.add(mov)
-    db.flush()
-    registrar_evento(db, "cuenta_corriente.cobro", "cuentas_corrientes", cc.id,
-                     f"Cobro de ${data.monto:,.2f}", {"monto": data.monto, "movimiento_id": mov.id})
-    recalcular_saldo(cc, db)
     db.commit()
     db.refresh(cc)
     return cc
