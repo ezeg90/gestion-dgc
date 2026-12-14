@@ -11,6 +11,17 @@ modo_venta: productos
 modulos:
   presupuestos: false
 
+# Datos que se imprimen en presupuestos, pedidos y remitos
+emisor:
+  razon_social: "Don Giménez"
+  rubro: "Fábrica de Chacinados Artesanales"
+  direccion: "Independencia Norte 3644"
+  localidad: "San Francisco, Córdoba"
+  cuit: "27-26309348-3"
+  telefono: "3564-508470"
+  condicion_iva: "Responsable Inscripto"
+# logo: dgc.png   # archivo en clientes/logos/ (pendiente: Eze lo envía)
+
 # Operación: su servicio en Render se creó desde el repo (antes de la imagen)
 url: https://gestion-dgc-api.onrender.com
 render_servicio: gestion-dgc-api

@@ -27,5 +27,17 @@ modulos:
 # que no hace falta listar). Se suman a CORS_ORIGINS.
 cors_origins: []
 
+# Datos del negocio que se imprimen en presupuestos, pedidos y remitos
+emisor:
+  razon_social: null
+  rubro: null
+  direccion: null
+  localidad: null
+  cuit: null
+  telefono: null
+  condicion_iva: null
+# Logo: archivo dentro de clientes/logos/ (png transparente, jpg o svg)
+logo: null
+
 # Operación (lo completa el alta): URL pública del cliente
 url: null

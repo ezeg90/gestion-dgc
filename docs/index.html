@@ -1108,6 +1108,8 @@ async function verPedido(id){
       </table></div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>
+        <button class="btn btn-ghost btn-sm" onclick="verComprobante('pedido','${p.id}')">🖨 Imprimir / PDF</button>
+        <button class="btn btn-success btn-sm" onclick="compartirComprobante('pedido','${p.id}')">WhatsApp</button>
         ${!['cancelado','no_entregado'].includes(p.estado)&&parseFloat(p.cobrado||0)<parseFloat(p.total)?`<button class="btn btn-primary btn-sm" onclick="modalCobrarPedido('${p.id}',${parseFloat(p.total)-parseFloat(p.cobrado||0)})">$ Registrar cobro</button>`:''}
         ${p.estado==='pendiente'?`<button class="btn btn-success btn-sm" onclick="patchPedido('${p.id}','entregado')">✓ Entregado / realizado</button><button class="btn btn-ghost btn-sm" onclick="patchPedido('${p.id}','en_ruta')">→ En ruta</button><button class="btn btn-danger btn-sm" onclick="patchPedido('${p.id}','cancelado')">Cancelar</button>`:''}
         ${p.estado==='en_ruta'?`<button class="btn btn-success btn-sm" onclick="patchPedido('${p.id}','entregado')">✓ Entregado</button><button class="btn btn-danger btn-sm" onclick="patchPedido('${p.id}','no_entregado')">No entregado</button>`:''}
@@ -1533,7 +1535,7 @@ async function verPresupuesto(id){
       ${p.pedido_id?`<div style="margin-top:12px;font-size:12px"><button class="btn btn-ghost btn-sm" onclick="verPedido('${p.pedido_id}')">Ver el pedido generado →</button></div>`:''}
       <div class="modal-footer" style="flex-wrap:wrap;gap:6px">
         <button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>
-        <button class="btn btn-ghost btn-sm" onclick="imprimirPresupuesto('${p.id}')">🖨 Imprimir / PDF</button>
+        <button class="btn btn-ghost btn-sm" onclick="verComprobante('presupuesto','${p.id}')">🖨 Imprimir / PDF</button><button class="btn btn-success btn-sm" onclick="compartirComprobante('presupuesto','${p.id}')">WhatsApp</button>
         ${p.estado==='borrador'&&!p.vencido?`<button class="btn btn-ghost btn-sm" onclick="modalPresupuesto('editar','${p.id}')">Editar</button><button class="btn btn-ghost btn-sm" onclick="estadoPresupuesto('${p.id}','enviado')">Marcar enviado</button>`:''}
         ${(p.estado==='enviado'||p.estado==='rechazado'||p.vencido)&&p.estado!=='reemplazado'?`<button class="btn btn-ghost btn-sm" onclick="modalPresupuesto('version','${p.id}')">Nueva versión</button>`:''}
         ${p.estado==='enviado'&&!p.vencido?`<button class="btn btn-danger btn-sm" onclick="estadoPresupuesto('${p.id}','rechazado')">Rechazado</button>`:''}
@@ -1571,34 +1573,6 @@ async function guardarValidez(){
   try{await api('/api/v1/config-negocio/',{method:'PATCH',body:JSON.stringify({validez_presupuesto_dias:dias})});toast('Validez actualizada');closeModal();}catch(e){toast(e.message,'err');}
 }
 
-async function imprimirPresupuesto(id){
-  try{
-    const [p,productos]=await Promise.all([api(`/api/v1/presupuestos/${id}`),api('/api/v1/productos/?solo_activos=false')]);
-    const cli=await api(`/api/v1/clientes/${p.cliente_id}`).catch(()=>({}));
-    const prod={};productos.forEach(x=>prod[x.id]=x);
-    const dias=p.valido_hasta?Math.round((Date.parse(p.valido_hasta)-Date.parse(p.fecha))/864e5):null;
-    const w=window.open('','_blank');
-    if(!w){toast('Permití las ventanas emergentes para imprimir','err');return;}
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Presupuesto ${nroPres(p)}</title>
-      <style>body{font-family:Arial,sans-serif;color:#111;margin:32px;font-size:13px}h1{font-size:20px;margin:0}
-      .top{display:flex;justify-content:space-between;border-bottom:2px solid #0b1f3a;padding-bottom:10px;margin-bottom:16px}
-      table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:7px;border-bottom:1px solid #ddd;text-align:left}
-      th{background:#0b1f3a;color:#fff;font-weight:600}td.n,th.n{text-align:right}.tot{font-size:16px;font-weight:700;text-align:right;margin-top:12px}
-      .pie{margin-top:28px;padding-top:10px;border-top:1px solid #999;font-size:12px}</style></head><body>
-      <div class="top"><div><h1>${esc(NEGOCIO||'')}</h1></div>
-        <div style="text-align:right"><strong>PRESUPUESTO</strong><br>${nroPres(p)}<br>Fecha: ${fechaAR(p.fecha)}</div></div>
-      <div><strong>Cliente:</strong> ${esc(cli.razon_social||'')}${cli.cuit?` · CUIT ${esc(cli.cuit)}`:''}</div>
-      ${cli.direccion||cli.localidad?`<div><strong>Dirección:</strong> ${esc([cli.direccion,cli.localidad].filter(Boolean).join(', '))}</div>`:''}
-      <div><strong>Forma de pago:</strong> ${p.forma_pago.replace(/_/g,' ')}</div>
-      <table><thead><tr><th>Descripción</th><th class="n">Cantidad</th><th class="n">Precio unit.</th><th class="n">Subtotal</th></tr></thead>
-      <tbody>${p.items.map(i=>`<tr><td>${esc(prod[i.producto_id]?.nombre||'')}</td><td class="n">${parseFloat(i.cantidad)}</td><td class="n">${fmtAR(i.precio_unitario)}</td><td class="n">${fmtAR(i.subtotal)}</td></tr>`).join('')}</tbody></table>
-      <div class="tot">Total: ${fmtAR(p.total)}</div>
-      ${p.observaciones?`<p><strong>Observaciones:</strong> ${esc(p.observaciones)}</p>`:''}
-      <div class="pie">${p.valido_hasta?`Validez de este presupuesto: ${dias} días (hasta el ${fechaAR(p.valido_hasta)}).`:''}</div>
-      <script>window.onload=()=>window.print()<\/script></body></html>`);
-    w.document.close();
-  }catch(e){toast(e.message,'err');}
-}
 
 // ══════════════════════════════════════════════════════════════
 //  REMITOS
@@ -1632,8 +1606,8 @@ async function pgRemitos(){
               <td>${badge(r.estado)}</td>
               <td style="display:flex;gap:4px;flex-wrap:wrap">
                 <button class="btn btn-ghost btn-sm" onclick="verRemito('${r.id}')">Ver</button>
-                <button class="btn btn-primary btn-sm" onclick="imprimirRemito('${r.id}')">PDF</button>
-                ${tel?`<button class="btn btn-success btn-sm" onclick="abrirWhatsApp('${tel}','${r.numero}')">WhatsApp</button>`:''}
+                <button class="btn btn-primary btn-sm" onclick="verComprobante('remito','${r.id}')">PDF</button>
+                <button class="btn btn-success btn-sm" onclick="compartirComprobante('remito','${r.id}')">WhatsApp</button>
               </td>
             </tr>`;
           }).join('')||'<tr><td colspan="6" class="empty">Sin remitos aún</td></tr>'}
@@ -1688,7 +1662,7 @@ async function crearRemito(){
     const r=await api('/api/v1/remitos/',{method:'POST',body:JSON.stringify({pedido_ids,observaciones:obs})});
     toast(`Remito ${r.numero} generado`);
     closeModal();
-    imprimirRemito(r.id);
+    verComprobante('remito',r.id);
     pgRemitos();
   }catch(e){toast(e.message,'err');}
 }
@@ -1721,9 +1695,9 @@ async function verRemito(id){
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>
-        ${r.cliente_telefono?`<button class="btn btn-success btn-sm" onclick="abrirWhatsApp('${r.cliente_telefono}','${r.numero}')">WhatsApp</button>`:''}
+        <button class="btn btn-success btn-sm" onclick="compartirComprobante('remito','${r.id}')">WhatsApp</button>
         ${r.estado==='emitido'?`<button class="btn btn-danger btn-sm" onclick="anularRemito('${r.id}')">Anular</button>`:''}
-        <button class="btn btn-primary" onclick="imprimirRemito('${r.id}')">Imprimir PDF</button>
+        <button class="btn btn-primary" onclick="verComprobante('remito','${r.id}')">Imprimir / PDF</button>
       </div>`);
   }catch(e){toast(e.message,'err');}
 }
@@ -1736,113 +1710,29 @@ async function anularRemito(id){
   }catch(e){toast(e.message,'err');}
 }
 
-async function imprimirRemito(id){
+// ── Comprobantes: HTML del servidor con datos y logo del cliente ──
+async function verComprobante(tipo,id,imprimir=true){
+  const win=window.open('','_blank');
+  if(!win){toast('Permití las ventanas emergentes para imprimir','err');return;}
   try{
-    const r=await api(`/api/v1/remitos/${id}`);
-    const win=window.open('','_blank');
-    win.document.write(generarHTMLRemito(r));
-    win.document.close();
-    win.focus();
-    setTimeout(()=>win.print(),800);
-  }catch(e){toast(e.message,'err');}
+    const r=await fetch(`${API}/api/v1/comprobantes/${tipo}/${id}?imprimir=${imprimir}`,{headers:{'Authorization':`Bearer ${TOKEN}`}});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||'No se pudo generar el comprobante');
+    win.document.open();win.document.write(await r.text());win.document.close();
+  }catch(e){win.close();toast(e.message,'err');}
 }
-
-function generarHTMLRemito(r){
-  const items=r.items.map(i=>`
-    <tr>
-      <td style="padding:7px 10px;border-bottom:1px solid #eee">${i.cantidad} ${i.producto_unidad}</td>
-      <td style="padding:7px 10px;border-bottom:1px solid #eee">${i.producto_nombre}</td>
-      <td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:right">$${parseFloat(i.precio_unitario).toLocaleString('es-AR')}</td>
-      <td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:right;font-weight:600">$${parseFloat(i.subtotal).toLocaleString('es-AR')}</td>
-    </tr>`).join('');
-
-  return `<!DOCTYPE html><html lang="es"><head>
-    <meta charset="UTF-8"/>
-    <title>Remito ${r.numero}</title>
-    <style>
-      *{margin:0;padding:0;box-sizing:border-box}
-      body{font-family:Arial,sans-serif;font-size:12px;color:#222;padding:20px}
-      .header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #222}
-      .emisor h1{font-size:16px;font-weight:700;margin-bottom:2px}
-      .emisor p{font-size:11px;color:#555}
-      .remito-num{text-align:right}
-      .remito-num .num{font-size:22px;font-weight:700;color:#222}
-      .remito-num small{display:block;font-size:10px;color:#888;text-transform:uppercase;letter-spacing:1px}
-      .remito-num .fecha{font-size:11px;margin-top:4px}
-      .doc-badge{display:inline-block;padding:2px 8px;border:1px solid #aaa;font-size:9px;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
-      .cliente-box{background:#f8f8f8;border:1px solid #ddd;border-radius:4px;padding:12px;margin-bottom:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-      .cliente-box .field label{font-size:9px;text-transform:uppercase;color:#888;letter-spacing:.7px;display:block}
-      .cliente-box .field span{font-size:12px;font-weight:600}
-      table{width:100%;border-collapse:collapse;margin-bottom:14px}
-      thead th{background:#222;color:#fff;padding:8px 10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
-      thead th:last-child,thead th:nth-child(3){text-align:right}
-      .total-row{text-align:right;margin-bottom:20px}
-      .total-row .total-label{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.7px}
-      .total-row .total-val{font-size:20px;font-weight:700}
-      .footer{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px;padding-top:16px;border-top:1px solid #ddd}
-      .firma-box{border-top:1px solid #222;padding-top:6px;margin-top:40px;font-size:10px;color:#888}
-      .cond-box{font-size:11px}
-      .cond-box strong{display:block;font-size:10px;text-transform:uppercase;color:#888;margin-bottom:4px}
-      @media print{body{padding:10px}button{display:none}}
-    </style>
-  </head><body>
-    <div class="header">
-      <div style="display:flex;align-items:center;gap:14px">
-        <div style="flex-shrink:0"><img src="data:image/png;base64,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" style="width:90px;height:90px;object-fit:contain"/></div>
-        <div class="emisor">
-          <h1>Don Gimenez</h1>
-          <p>Fábrica de Chacinados Artesanales</p>
-          <p>${r.emisor_direccion} · ${r.emisor_localidad}</p>
-          <p>CUIT: ${r.emisor_cuit} · Tel: ${r.emisor_telefono}</p>
-          <p>I.V.A.: Responsable Inscripto</p>
-        </div>
-      </div>
-      <div class="remito-num">
-        <div class="doc-badge">Documento no válido como factura</div>
-        <div class="num">REMITO</div>
-        <div style="font-size:18px;font-weight:700">${r.numero}</div>
-        <div class="fecha">Fecha: ${r.fecha}</div>
-      </div>
-    </div>
-
-    <div class="cliente-box">
-      <div class="field"><label>Señores</label><span>${r.cliente_nombre}</span></div>
-      <div class="field"><label>CUIT</label><span>${r.cliente_cuit||'—'}</span></div>
-      <div class="field"><label>Dirección</label><span>${r.cliente_direccion||'—'}</span></div>
-      <div class="field"><label>Localidad</label><span>${r.cliente_localidad||'—'}</span></div>
-      <div class="field"><label>Condición IVA</label><span>${r.cliente_condicion_iva}</span></div>
-      <div class="field"><label>Forma de pago</label><span style="text-transform:capitalize">${r.forma_pago?.replace('_',' ')||'—'}</span></div>
-    </div>
-
-    <table>
-      <thead><tr><th>Cant.</th><th>Descripción</th><th>Precio unit.</th><th>Total</th></tr></thead>
-      <tbody>${items}</tbody>
-    </table>
-
-    <div class="total-row">
-      <div class="total-label">Total del remito</div>
-      <div class="total-val">$${parseFloat(r.total).toLocaleString('es-AR',{minimumFractionDigits:2})}</div>
-    </div>
-
-    <div class="footer">
-      <div class="cond-box">
-        <strong>Condición de venta</strong>
-        ${r.forma_pago?.replace('_',' ')||'Cuenta corriente'}
-        ${r.observaciones?`<br/><br/><strong>Observaciones</strong>${r.observaciones}`:''}
-      </div>
-      <div>
-        <div class="firma-box">Firma y aclaración</div>
-        <div class="firma-box" style="margin-top:20px">Recibi conforme</div>
-      </div>
-    </div>
-  </body></html>`;
+function abrirWhatsApp(telefono,asunto){
+  let d=String(telefono||'').replace(/\D/g,'').replace(/^54/,'').replace(/^9/,'').replace(/^0/,'');
+  const texto=encodeURIComponent(`Hola! Te escribo de ${NEGOCIO} por tu ${asunto}.`);
+  window.open(d.length===10?`https://wa.me/549${d}?text=${texto}`:`https://wa.me/?text=${texto}`,'_blank');
 }
-
-function abrirWhatsApp(telefono, numeroRemito){
-  const num = telefono.replace(/[\s\-\(\)\+]/g,'');
-  const full = num.startsWith('54') ? num : `549${num}`;
-  const texto = encodeURIComponent(`Hola! Te adjunto el Remito ${numeroRemito} de Don Gimenez. Quedo a disposición ante cualquier consulta.`);
-  window.open(`https://wa.me/${full}?text=${texto}`, '_blank');
+async function compartirComprobante(tipo,id){
+  try{
+    const e=await api(`/api/v1/comprobantes/${tipo}/${id}/compartir`,{method:'POST',body:'{}'});
+    const movil=/Android|iPhone|iPad/i.test(navigator.userAgent);
+    if(movil&&navigator.share){try{await navigator.share({title:'Comprobante',text:e.texto,url:e.url});return;}catch(err){/* cancelado: sigue con WhatsApp */}}
+    window.open(e.whatsapp_url,'_blank');
+    if(!e.telefono)toast('El cliente no tiene teléfono cargado: elegí el chat en WhatsApp');
+  }catch(err){toast(err.message,'err');}
 }
 
 // ══════════════════════════════════════════════════════════════

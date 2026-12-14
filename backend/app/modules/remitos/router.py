@@ -94,6 +94,7 @@ def obtener_remito(
         cliente_localidad=cliente.localidad if cliente else None,
         cliente_cuit=cliente.cuit if cliente else None,
         cliente_condicion_iva=cliente.condicion_iva if cliente else "—",
+        cliente_telefono=cliente.telefono if cliente else None,
         items=items, total=total, forma_pago=forma_pago,
         pedido_ids=[rp.pedido_id for rp in remito.remito_pedidos]
     )

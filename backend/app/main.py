@@ -31,6 +31,7 @@ from app.modules.presupuestos.router import router as presupuestos_router
 from app.modules.config_cliente.router import router as config_cliente_router
 from app.modules.auditoria.router import router as auditoria_router
 from app.modules.cobros.router import router as cobros_router
+from app.modules.comprobantes.router import router as comprobantes_router, publico as comprobantes_publico
 
 
 def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
@@ -61,9 +62,11 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
     for r in (
         usuarios_router, clientes_router, categorias_router, productos_router,
         precios_router, pedidos_router, config_negocio_router, config_cliente_router,
-        auditoria_router, cobros_router,
+        auditoria_router, cobros_router, comprobantes_router,
     ):
         app.include_router(r, prefix="/api/v1")
+
+    app.include_router(comprobantes_publico)  # /c/{token}: comprobante compartido, sin login
 
     # Módulos opcionales: se activan desde clientes/<id>.yaml
     MODULOS = {

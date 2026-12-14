@@ -21,3 +21,4 @@ from app.modules.presupuestos.model import Presupuesto, PresupuestoItem  # noqa:
 from app.modules.auditoria.model import Auditoria  # noqa: F401
 from app.modules.cobros.model import Cobro  # noqa: F401
 from app.modules.cheques.recibidos_model import ChequeRecibido  # noqa: F401
+from app.modules.comprobantes.model import EnlaceCompartido  # noqa: F401
