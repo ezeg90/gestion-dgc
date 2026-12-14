@@ -64,6 +64,10 @@ td{padding:11px 14px;vertical-align:middle}
 .b-pendiente{background:rgba(79,124,255,.12);color:var(--accent)}
 .b-en_ruta,.b-bloqueado{background:rgba(245,158,11,.12);color:var(--orange)}
 .b-no_entregado{background:rgba(255,107,107,.12);color:var(--warn)}
+.b-borrador,.b-reemplazado{background:rgba(123,130,160,.12);color:var(--muted)}
+.b-enviado{background:rgba(79,124,255,.12);color:var(--accent)}
+.b-aprobado{background:rgba(0,212,170,.12);color:var(--accent2)}
+.b-rechazado,.b-vencido{background:rgba(255,107,107,.12);color:var(--warn)}
 .b-mayorista{background:rgba(79,124,255,.12);color:var(--accent)}
 .b-minorista{background:rgba(0,212,170,.12);color:var(--accent2)}
 .b-especial{background:rgba(245,158,11,.12);color:var(--orange)}
@@ -189,6 +193,7 @@ td{padding:11px 14px;vertical-align:middle}
     <div class="nav-item" data-page="productos" onclick="goTo(this)"><span class="nav-icon">📦</span>Productos</div>
     <div class="nav-item" data-page="categorias" onclick="goTo(this)" style="padding-left:22px;font-size:12.5px"><span class="nav-icon">🗂️</span>Categorías</div>
     <div class="nav-item" data-page="precios" onclick="goTo(this)"><span class="nav-icon">🏷️</span>Listas de precios</div>
+    <div class="nav-item" data-page="presupuestos" onclick="goTo(this)"><span class="nav-icon">🧾</span>Presupuestos</div>
     <div class="nav-item" data-page="pedidos" onclick="goTo(this)"><span class="nav-icon">📋</span>Pedidos</div>
     <div class="nav-section">Próximamente</div>
     <div class="nav-item disabled"><span class="nav-icon">🚚</span>Rutas</div>
@@ -262,7 +267,7 @@ async function cargarConfigCliente(){
 }
 if(MISMO_ORIGEN)cargarConfigCliente();
 // Módulos activos del cliente (clientes/<id>.yaml): oculta del menú los apagados
-const MODULO_DE_PAGINA={remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
+const MODULO_DE_PAGINA={presupuestos:'presupuestos',remitos:'remitos',cuentas:'cuentas_corrientes',cheques:'cheques',proveedores:'proveedores',gastos:'gastos',estadoresultados:'reportes'};
 async function aplicarConfigCliente(){
   try{
     const cfg=await cargarConfigCliente();
@@ -307,8 +312,8 @@ async function api(path,opts={}){
 }
 
 // ── ROUTER ───────────────────────────────────────────────────
-const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
-const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
+const PAGE_TITLES={dashboard:'Dashboard',clientes:'Clientes',productos:'Productos',categorias:'Categorías',precios:'Listas de precios',presupuestos:'Presupuestos',pedidos:'Pedidos',remitos:'Remitos',cuentas:'Cuentas corrientes',cheques:'Cheques emitidos',proveedores:'Proveedores',gastos:'Gastos',estadoresultados:'Estado de Resultados',auditoria:'Auditoría'};
+const PAGE_FNS={dashboard:pgDashboard,clientes:pgClientes,productos:pgProductos,categorias:pgCategorias,precios:pgPrecios,presupuestos:pgPresupuestos,pedidos:pgPedidos,remitos:pgRemitos,cuentas:pgCuentas,cheques:pgCheques,proveedores:pgProveedores,gastos:pgGastos,estadoresultados:pgEstadoResultados,auditoria:pgAuditoria};
 function goTo(el){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   el.classList.add('active');
@@ -1250,6 +1255,225 @@ function generarOpcionesProductos(prods){
       ${ps.map(p=>`<option value="${p.id}">${p.nombre} (${p.unidad_medida})</option>`).join('')}
     </optgroup>`
   ).join('');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PRESUPUESTOS (módulo opcional por cliente)
+//  Borrador: se edita en el lugar. Enviado: cada cambio es una versión nueva.
+//  Aprobación total sobre la última versión: genera el pedido.
+// ══════════════════════════════════════════════════════════════
+const fmtAR=v=>`$${parseFloat(v||0).toLocaleString('es-AR',{minimumFractionDigits:2})}`;
+const fechaAR=d=>d?d.split('-').reverse().join('/'):'—';
+function estadoPres(p){return p.vencido?'vencido':p.estado;}
+function nroPres(p){return `N° ${String(p.numero).padStart(5,'0')}${p.version>1?` · v${p.version}`:''}`;}
+
+async function pgPresupuestos(){
+  document.getElementById('topbar-actions').innerHTML=`<button class="btn btn-ghost" onclick="modalValidezPresupuestos()">⚙ Validez</button> <button class="btn btn-primary" onclick="modalPresupuesto()">+ Nuevo presupuesto</button>`;
+  try{
+    const [pres,clientes]=await Promise.all([api('/api/v1/presupuestos/'),api('/api/v1/clientes/')]);
+    const nom={};clientes.forEach(c=>nom[c.id]=c.razon_social);
+    const estados=['borrador','enviado','vencido','aprobado','rechazado'];
+    setContent(`
+      <div class="stats-row" style="grid-template-columns:repeat(5,1fr)">
+        ${estados.map(e=>`<div class="stat-card"><div class="stat-label">${e}</div><div class="stat-value" style="font-size:22px">${pres.filter(p=>estadoPres(p)===e).length}</div></div>`).join('')}
+      </div>
+      <div class="section-header"><h3>${pres.length} presupuestos</h3>
+        <input class="search-input" placeholder="Buscar…" oninput="filtrar(this.value,'pres-tbody')"/></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Válido hasta</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="pres-tbody">
+          ${pres.map(p=>`<tr>
+            <td class="mono">${nroPres(p)}</td>
+            <td>${fechaAR(p.fecha)}</td>
+            <td>${esc(nom[p.cliente_id]||'—')}</td>
+            <td class="mono">${fmtAR(p.total)}</td>
+            <td>${fechaAR(p.valido_hasta)}</td>
+            <td>${badge(estadoPres(p))}</td>
+            <td><button class="btn btn-ghost btn-sm" onclick="verPresupuesto('${p.id}')">Ver</button></td>
+          </tr>`).join('')||'<tr><td colspan="7" class="empty">Sin presupuestos</td></tr>'}
+        </tbody>
+      </table></div>`);
+  }catch(e){setContent(`<div class="empty">⚠️ ${e.message}</div>`);}
+}
+
+// modo: 'nuevo' | 'editar' (borrador) | 'version' (enviado, rechazado o vencido)
+async function modalPresupuesto(modo='nuevo',id=null){
+  _itemIdx=0;
+  let clientes=[],productos=[],listas=[],base=null;
+  try{
+    [clientes,productos,listas]=await Promise.all([api('/api/v1/clientes/'),api('/api/v1/productos/'),api('/api/v1/precios/')]);
+    if(id)base=await api(`/api/v1/presupuestos/${id}`);
+  }catch(e){toast(e.message,'err');return;}
+  window._pProds=productos;window._pListas=listas;
+  window._pClientes=clientes.filter(c=>c.estado==='activo'||(base&&c.id===base.cliente_id));
+  window._pPrecioMap={};
+  const titulo=modo==='nuevo'?'Nuevo presupuesto':modo==='editar'?`Editar presupuesto ${nroPres(base)}`:`Nueva versión del presupuesto N° ${String(base.numero).padStart(5,'0')}`;
+  const fp=base?.forma_pago||'cuenta_corriente';
+  openModal(`
+    <h3>${titulo}</h3>
+    ${modo==='version'?'<p class="muted" style="font-size:12px;margin-bottom:12px">Ajustá lo que el cliente va a aprobar. La versión actual queda guardada como reemplazada.</p>':''}
+    <div class="form-row">
+      <div class="field"><label>Cliente *</label>
+        <select id="np-cli" onchange="onClienteChange(this.value)" ${base?'disabled':''}>
+          <option value="">Seleccioná un cliente…</option>
+          ${window._pClientes.map(c=>`<option value="${c.id}" ${base&&c.id===base.cliente_id?'selected':''}>${esc(c.razon_social)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Lista de precios asignada</label>
+        <div id="np-lista-info" class="lista-info-box" style="color:var(--muted)">— seleccioná un cliente</div>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Forma de pago</label>
+        <select id="np-fpago">
+          ${[['cuenta_corriente','Cuenta corriente'],['contado','Contado'],['cheque','Cheque'],['transferencia','Transferencia'],['tarjeta','Tarjeta']].map(([v,t])=>`<option value="${v}" ${v===fp?'selected':''}>${t}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>Válido hasta</label><input id="np-valido" type="date" value="${modo==='editar'?(base.valido_hasta||''):''}"/>
+        <span class="muted" style="font-size:11px">Vacío: se calcula con los días de validez configurados</span></div>
+    </div>
+    <div class="field"><label>Observaciones</label><textarea id="np-obs" rows="2">${esc(base?.observaciones||'')}</textarea></div>
+    <div class="divider"></div>
+    <p class="muted" style="font-size:11.5px;margin-bottom:6px">El precio se completa con la lista del cliente y lo podés cambiar en cada renglón.</p>
+    <div class="items-grid-header"><div>Producto</div><div>Cantidad</div><div>Precio $</div><div>Subtotal</div><div></div></div>
+    <div id="np-items-wrap"></div>
+    <button class="btn btn-ghost" style="width:100%;margin-bottom:4px" onclick="addItem()">+ Agregar renglón</button>
+    <div class="divider"></div>
+    <div class="total-row">Total: <span id="np-total" style="color:var(--accent2)">$0</span></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarPresupuesto('${modo}','${id||''}')">${modo==='version'?'Crear versión':'Guardar'}</button>
+    </div>`);
+  if(base){
+    await onClienteChange(base.cliente_id);
+    base.items.forEach((it,i)=>{
+      addItem();
+      document.getElementById(`pi-p-${i}`).value=it.producto_id;
+      document.getElementById(`pi-c-${i}`).value=parseFloat(it.cantidad);
+      document.getElementById(`pi-pr-${i}`).value=parseFloat(it.precio_unitario);
+    });
+    recalcTotal();
+  }else addItem();
+}
+
+async function guardarPresupuesto(modo,id){
+  const cliente_id=document.getElementById('np-cli').value;
+  if(!cliente_id){toast('Seleccioná un cliente','err');return;}
+  const items=[];
+  for(let i=0;i<_itemIdx;i++){
+    const pid=document.getElementById(`pi-p-${i}`)?.value;
+    const cant=document.getElementById(`pi-c-${i}`)?.value;
+    const pr=document.getElementById(`pi-pr-${i}`)?.value;
+    if(pid&&cant)items.push({producto_id:pid,cantidad:parseFloat(cant),...(pr!==''&&pr!=null?{precio_unitario:parseFloat(pr)}:{})});
+  }
+  if(!items.length){toast('Agregá al menos un renglón','err');return;}
+  const b={items,forma_pago:document.getElementById('np-fpago').value,
+    observaciones:document.getElementById('np-obs').value||null,
+    valido_hasta:document.getElementById('np-valido').value||null};
+  try{
+    let p;
+    if(modo==='nuevo')p=await api('/api/v1/presupuestos/',{method:'POST',body:JSON.stringify({...b,cliente_id})});
+    else if(modo==='editar')p=await api(`/api/v1/presupuestos/${id}`,{method:'PUT',body:JSON.stringify(b)});
+    else p=await api(`/api/v1/presupuestos/${id}/nueva-version`,{method:'POST',body:JSON.stringify(b)});
+    toast(modo==='version'?`Versión ${p.version} creada`:'Presupuesto guardado');
+    _itemIdx=0;closeModal();pgPresupuestos();
+  }catch(e){toast(e.message,'err');}
+}
+
+async function verPresupuesto(id){
+  try{
+    const [p,clientes,productos,versiones]=await Promise.all([
+      api(`/api/v1/presupuestos/${id}`),api('/api/v1/clientes/'),api('/api/v1/productos/?solo_activos=false'),
+      api(`/api/v1/presupuestos/${id}/versiones`)]);
+    const cli=clientes.find(c=>c.id===p.cliente_id);
+    const prod={};productos.forEach(x=>prod[x.id]=x);
+    const est=estadoPres(p);
+    const abierto=['borrador','enviado'].includes(p.estado)&&!p.vencido;
+    openModal(`
+      <h3>Presupuesto ${nroPres(p)}</h3>
+      <div class="detail-grid" style="margin-bottom:16px">
+        <div class="detail-item"><span>Cliente</span>${esc(cli?.razon_social||'—')}</div>
+        <div class="detail-item"><span>Estado</span>${badge(est)}</div>
+        <div class="detail-item"><span>Fecha</span>${fechaAR(p.fecha)}</div>
+        <div class="detail-item"><span>Válido hasta</span>${fechaAR(p.valido_hasta)}</div>
+        <div class="detail-item"><span>Forma de pago</span>${p.forma_pago.replace(/_/g,' ')}</div>
+        <div class="detail-item"><span>Total</span><strong class="mono">${fmtAR(p.total)}</strong></div>
+        ${p.observaciones?`<div class="detail-item" style="grid-column:1/-1"><span>Observaciones</span>${esc(p.observaciones)}</div>`:''}
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unit.</th><th>Subtotal</th></tr></thead>
+        <tbody>${p.items.map(i=>`<tr><td>${esc(prod[i.producto_id]?.nombre||i.producto_id.slice(0,8))}</td><td>${parseFloat(i.cantidad)}</td>
+          <td class="mono">${fmtAR(i.precio_unitario)}</td><td class="mono">${fmtAR(i.subtotal)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      ${versiones.length>1?`<div style="margin-top:12px;font-size:12px" class="muted">Versiones: ${versiones.map(v=>v.id===p.id?`<strong style="margin:0 6px">v${v.version} (esta)</strong>`:`<button class="btn btn-ghost btn-sm" onclick="verPresupuesto('${v.id}')">v${v.version}</button>`).join(' ')}</div>`:''}
+      ${p.pedido_id?`<div style="margin-top:12px;font-size:12px"><button class="btn btn-ghost btn-sm" onclick="verPedido('${p.pedido_id}')">Ver el pedido generado →</button></div>`:''}
+      <div class="modal-footer" style="flex-wrap:wrap;gap:6px">
+        <button class="btn btn-ghost" onclick="closeModal()">Cerrar</button>
+        <button class="btn btn-ghost btn-sm" onclick="imprimirPresupuesto('${p.id}')">🖨 Imprimir / PDF</button>
+        ${p.estado==='borrador'&&!p.vencido?`<button class="btn btn-ghost btn-sm" onclick="modalPresupuesto('editar','${p.id}')">Editar</button><button class="btn btn-ghost btn-sm" onclick="estadoPresupuesto('${p.id}','enviado')">Marcar enviado</button>`:''}
+        ${(p.estado==='enviado'||p.estado==='rechazado'||p.vencido)&&p.estado!=='reemplazado'?`<button class="btn btn-ghost btn-sm" onclick="modalPresupuesto('version','${p.id}')">Nueva versión</button>`:''}
+        ${p.estado==='enviado'&&!p.vencido?`<button class="btn btn-danger btn-sm" onclick="estadoPresupuesto('${p.id}','rechazado')">Rechazado</button>`:''}
+        ${abierto?`<button class="btn btn-success btn-sm" onclick="aprobarPresupuesto('${p.id}')">✓ Aprobar y generar pedido</button>`:''}
+      </div>`);
+  }catch(e){toast(e.message,'err');}
+}
+
+async function estadoPresupuesto(id,estado){
+  try{await api(`/api/v1/presupuestos/${id}`,{method:'PATCH',body:JSON.stringify({estado})});toast(`Presupuesto ${estado}`);closeModal();pgPresupuestos();}catch(e){toast(e.message,'err');}
+}
+
+async function aprobarPresupuesto(id){
+  if(!confirm('Se aprueba el presupuesto completo y se genera el pedido. Si el cliente quiere solo una parte, primero creá una versión nueva. ¿Continuar?'))return;
+  try{
+    const p=await api(`/api/v1/presupuestos/${id}/aprobar`,{method:'POST',body:'{}'});
+    toast('Presupuesto aprobado: pedido generado');closeModal();pgPresupuestos();
+  }catch(e){toast(e.message,'err');}
+}
+
+async function modalValidezPresupuestos(){
+  let cfg={validez_presupuesto_dias:15};
+  try{cfg=await api('/api/v1/config-negocio/');}catch(e){}
+  openModal(`
+    <h3>Validez de los presupuestos</h3>
+    <div class="field"><label>Días de validez</label><input id="cv-dias" type="number" min="1" max="365" value="${cfg.validez_presupuesto_dias||15}"/>
+      <span class="muted" style="font-size:11px">Se imprime al pie de cada presupuesto nuevo.</span></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarValidez()">Guardar</button>
+    </div>`);
+}
+async function guardarValidez(){
+  const dias=parseInt(document.getElementById('cv-dias').value,10);
+  try{await api('/api/v1/config-negocio/',{method:'PATCH',body:JSON.stringify({validez_presupuesto_dias:dias})});toast('Validez actualizada');closeModal();}catch(e){toast(e.message,'err');}
+}
+
+async function imprimirPresupuesto(id){
+  try{
+    const [p,productos]=await Promise.all([api(`/api/v1/presupuestos/${id}`),api('/api/v1/productos/?solo_activos=false')]);
+    const cli=await api(`/api/v1/clientes/${p.cliente_id}`).catch(()=>({}));
+    const prod={};productos.forEach(x=>prod[x.id]=x);
+    const dias=p.valido_hasta?Math.round((Date.parse(p.valido_hasta)-Date.parse(p.fecha))/864e5):null;
+    const w=window.open('','_blank');
+    if(!w){toast('Permití las ventanas emergentes para imprimir','err');return;}
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Presupuesto ${nroPres(p)}</title>
+      <style>body{font-family:Arial,sans-serif;color:#111;margin:32px;font-size:13px}h1{font-size:20px;margin:0}
+      .top{display:flex;justify-content:space-between;border-bottom:2px solid #0b1f3a;padding-bottom:10px;margin-bottom:16px}
+      table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:7px;border-bottom:1px solid #ddd;text-align:left}
+      th{background:#0b1f3a;color:#fff;font-weight:600}td.n,th.n{text-align:right}.tot{font-size:16px;font-weight:700;text-align:right;margin-top:12px}
+      .pie{margin-top:28px;padding-top:10px;border-top:1px solid #999;font-size:12px}</style></head><body>
+      <div class="top"><div><h1>${esc(NEGOCIO||'')}</h1></div>
+        <div style="text-align:right"><strong>PRESUPUESTO</strong><br>${nroPres(p)}<br>Fecha: ${fechaAR(p.fecha)}</div></div>
+      <div><strong>Cliente:</strong> ${esc(cli.razon_social||'')}${cli.cuit?` · CUIT ${esc(cli.cuit)}`:''}</div>
+      ${cli.direccion||cli.localidad?`<div><strong>Dirección:</strong> ${esc([cli.direccion,cli.localidad].filter(Boolean).join(', '))}</div>`:''}
+      <div><strong>Forma de pago:</strong> ${p.forma_pago.replace(/_/g,' ')}</div>
+      <table><thead><tr><th>Descripción</th><th class="n">Cantidad</th><th class="n">Precio unit.</th><th class="n">Subtotal</th></tr></thead>
+      <tbody>${p.items.map(i=>`<tr><td>${esc(prod[i.producto_id]?.nombre||'')}</td><td class="n">${parseFloat(i.cantidad)}</td><td class="n">${fmtAR(i.precio_unitario)}</td><td class="n">${fmtAR(i.subtotal)}</td></tr>`).join('')}</tbody></table>
+      <div class="tot">Total: ${fmtAR(p.total)}</div>
+      ${p.observaciones?`<p><strong>Observaciones:</strong> ${esc(p.observaciones)}</p>`:''}
+      <div class="pie">${p.valido_hasta?`Validez de este presupuesto: ${dias} días (hasta el ${fechaAR(p.valido_hasta)}).`:''}</div>
+      <script>window.onload=()=>window.print()<\/script></body></html>`);
+    w.document.close();
+  }catch(e){toast(e.message,'err');}
 }
 
 // ══════════════════════════════════════════════════════════════

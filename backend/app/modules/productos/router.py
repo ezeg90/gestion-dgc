@@ -46,10 +46,13 @@ def listar_productos(
     categoria_id: Optional[str] = None,
     db: Session = Depends(get_db),
     _: Usuario = Depends(get_current_user),
+    cliente: ClienteConfig = Depends(get_cliente),
 ):
     query = db.query(Producto).options(
         joinedload(Producto.categoria_rel).joinedload(Categoria.padre)
     )
+    # Modo de venta del cliente: un sistema "solo productos" no muestra servicios y al revés
+    query = query.filter(Producto.tipo.in_(cliente.tipos_permitidos))
     if solo_activos:
         query = query.filter(Producto.activo == True)
     if tipo:
