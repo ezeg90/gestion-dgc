@@ -438,7 +438,9 @@ async function pgDashboard(){
     const activos=clientes.filter(c=>c.estado==='activo').length;
     const pendientes=pedidos.filter(p=>p.estado==='pendiente').length;
     const entregados=pedidos.filter(p=>p.estado==='entregado').length;
-    const facturado=pedidos.filter(p=>p.estado==='entregado').reduce((s,p)=>s+parseFloat(p.total||0),0);
+    // Vendido = pedidos cuya deuda ya se registró (con remito o marcados entregados), sin anulados
+    const vendidos=pedidos.filter(p=>p.deuda_registrada&&!['cancelado','no_entregado'].includes(p.estado));
+    const facturado=vendidos.reduce((s,p)=>s+parseFloat(p.total||0),0);
     const hoy=new Date(); hoy.setHours(0,0,0,0);
     const en30=new Date(hoy); en30.setDate(en30.getDate()+30);
     const chActivos=cheques.filter(c=>['emitido','en_transito','en_ventana'].includes(c.estado));
@@ -458,7 +460,7 @@ async function pgDashboard(){
         <div class="stat-card"><div class="stat-label">Clientes activos</div><div class="stat-value" style="color:var(--accent)">${activos}</div><div class="stat-sub">${clientes.length} total</div></div>
         <div class="stat-card"><div class="stat-label">Productos</div><div class="stat-value">${productos.length}</div><div class="stat-sub">en catálogo</div></div>
         <div class="stat-card"><div class="stat-label">Pedidos pendientes</div><div class="stat-value" style="color:var(--orange)">${pendientes}</div><div class="stat-sub">${entregados} entregados</div></div>
-        <div class="stat-card"><div class="stat-label">Total facturado</div><div class="stat-value" style="color:var(--accent2)">$${facturado.toLocaleString('es-AR',{minimumFractionDigits:0})}</div><div class="stat-sub">pedidos entregados</div></div>
+        <div class="stat-card"><div class="stat-label">Total vendido</div><div class="stat-value" style="color:var(--accent2)">$${facturado.toLocaleString('es-AR',{minimumFractionDigits:0})}</div><div class="stat-sub">${vendidos.length} pedidos con remito o entregados</div></div>
       </div>
       <div class="stats-row" style="grid-template-columns:1fr">
         <div class="stat-card">
