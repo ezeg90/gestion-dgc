@@ -29,6 +29,8 @@ def base_de_datos():
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
     bootstrap.main()  # migraciones + admin inicial, igual que en producción
+    with engine.begin() as conn:  # el admin nace con contraseña temporal (se prueba en test_seguridad)
+        conn.execute(text("UPDATE usuarios SET clave_temporal = false"))
     yield
 
 

@@ -5,6 +5,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.core.cliente_config import ClienteConfig, get_cliente
 from app.core.dependencies import get_current_user
+from app.core.permisos import puede
 from app.modules.productos.model import Producto
 from app.modules.productos.schemas import ProductoCreate, ProductoUpdate, ProductoOut, TipoArticulo
 from app.modules.categorias.model import Categoria
@@ -39,13 +40,22 @@ def _resolver_nombres_categoria(productos: List[Producto]) -> None:
             p.subcategoria_nombre = None
 
 
+def _salida(productos: List[Producto], usuario: Usuario) -> List[ProductoOut]:
+    """Quien no tiene permiso de costos recibe los productos sin el costo."""
+    out = [ProductoOut.model_validate(p) for p in productos]
+    if not puede(usuario.rol, "costos"):
+        for p in out:
+            p.costo_unitario = None
+    return out
+
+
 @router.get("/", response_model=List[ProductoOut])
 def listar_productos(
     solo_activos: bool = True,
     tipo: Optional[TipoArticulo] = None,
     categoria_id: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_user),
+    usuario: Usuario = Depends(get_current_user),
     cliente: ClienteConfig = Depends(get_cliente),
 ):
     query = db.query(Producto).options(
@@ -61,14 +71,14 @@ def listar_productos(
         query = query.filter(Producto.categoria_id == categoria_id)
     productos = query.order_by(Producto.nombre).all()
     _resolver_nombres_categoria(productos)
-    return productos
+    return _salida(productos, usuario)
 
 
 @router.get("/{producto_id}", response_model=ProductoOut)
 def obtener_producto(
     producto_id: str,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_user),
+    usuario: Usuario = Depends(get_current_user),
 ):
     producto = (
         db.query(Producto)
@@ -79,7 +89,7 @@ def obtener_producto(
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
     _resolver_nombres_categoria([producto])
-    return producto
+    return _salida([producto], usuario)[0]
 
 
 @router.post("/", response_model=ProductoOut, status_code=status.HTTP_201_CREATED)
