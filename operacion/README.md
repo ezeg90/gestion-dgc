@@ -27,7 +27,8 @@ environment de GitHub `cliente-<id>`.
    región `virginia`, email del admin, dominio opcional). Crea `sgi-<id>-db`
    y `sgi-<id>` y hace el primer deploy. Se puede repetir sin duplicar nada.
 6. **Contraseña del admin**: la genera Render; está en el servicio →
-   Environment → `ADMIN_PASSWORD`. Se entrega junto con la URL.
+   Environment → `ADMIN_PASSWORD`. Se entrega junto con la URL. Es temporal: al
+   entrar por primera vez el sistema pide elegir otra.
 7. **URL**: se carga `url:` en `clientes/<id>.yaml` para que aparezca en el tablero.
 8. **Dominio** (opcional): el cliente agrega un CNAME de su dominio apuntando a
    `sgi-<id>.onrender.com`.
@@ -54,6 +55,48 @@ nueva cambió el esquema, revisar antes de volver atrás.
 Actions → *Estado de clientes* → última corrida: semáforo por cliente
 (🟢 al día, 🟡 versión anterior, 🔴 no responde, ⚪ sin URL), con versión y link
 al panel. Corre todos los días a las 8:00 y cuando lo pidas.
+
+## Usuarios y accesos
+
+El administrador del cliente maneja a su gente desde el panel → *Usuarios*:
+alta (el sistema genera una contraseña temporal que se muestra una sola vez),
+cambio de rol, baja y *Nueva contraseña* si alguien la olvidó.
+
+| Rol | Puede |
+|---|---|
+| Administrador | Todo, incluidos usuarios, configuración, auditoría, importación y copias |
+| Administración | Toda la operación y las finanzas |
+| Ventas | Clientes, presupuestos, pedidos, remitos y cobros. Ve productos y precios, sin costos |
+| Solo consulta | Ve la operación y las finanzas, no modifica nada (contador) |
+
+La tabla vive en `backend/app/core/permisos.py`. Un módulo nuevo se registra en
+`app/main.py` con su permiso; si un rol no lo tiene en la tabla, no entra.
+
+- **5 contraseñas mal** bloquean ese email 15 minutos. *Nueva contraseña* lo desbloquea.
+- **Cambiar rol, contraseña o desactivar** cierra las sesiones abiertas de esa persona.
+- **El único administrador perdió su contraseña**: en la Shell del servicio en
+  Render (planes pagos), `python -m app.restablecer_clave email@del.admin`.
+
+## Copias de seguridad
+
+Hay dos capas y conviene usar las dos:
+
+1. **Render** guarda solo la historia de los últimos 3 días en bases pagas (7 con
+   el plan Pro del workspace) y permite volver a un momento exacto: base →
+   *Recovery*. **Las bases gratuitas no tienen ninguna copia.**
+   ([documentación](https://render.com/docs/postgresql-backups))
+2. **Copia propia**: panel → *Copia de seguridad* (solo administrador). Baja un zip
+   con toda la base. Una por semana, guardada fuera de Render y nunca en este
+   repositorio, que es público.
+
+**Restaurar una copia propia** (siempre en una base nueva; el comando se niega a
+escribir sobre una que ya tenga tablas):
+
+1. Crear una base Postgres vacía en Render y copiar su *External Database URL*.
+2. Desde `backend/`, con las dependencias instaladas:
+   `DATABASE_URL=<url nueva> SECRET_KEY=x python -m app.restaurar copia-<id>-<fecha>.zip`
+3. En el servicio, cambiar `DATABASE_URL` por la *Internal Database URL* de la base
+   nueva y revisar el panel antes de borrar la base vieja.
 
 ## Casos especiales
 

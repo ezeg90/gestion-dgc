@@ -7,6 +7,7 @@ from decimal import Decimal
 from app.core.cliente_config import ClienteConfig, get_cliente
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.permisos import autorizar
 from app.core.auditoria import registrar_evento
 from app.modules.cuentas_corrientes.model import CuentaCorriente, MovimientoCuentaCorriente
 from app.modules.cuentas_corrientes.schemas import (
@@ -138,7 +139,8 @@ def registrar_cobro(
     return cc
 
 
-@router.post("/{cuenta_id}/ajuste", response_model=CuentaCorrienteOut)
+@router.post("/{cuenta_id}/ajuste", response_model=CuentaCorrienteOut,
+             dependencies=[Depends(autorizar("ajustes_cuenta"))])
 def ajuste_manual(
     cuenta_id: str,
     data: AjusteManualRequest,
@@ -170,7 +172,8 @@ def ajuste_manual(
     return cc
 
 
-@router.patch("/{cuenta_id}", response_model=CuentaCorrienteOut)
+@router.patch("/{cuenta_id}", response_model=CuentaCorrienteOut,
+              dependencies=[Depends(autorizar("ajustes_cuenta"))])
 def actualizar_cuenta(
     cuenta_id: str,
     data: ActualizarCuentaRequest,
