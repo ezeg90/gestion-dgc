@@ -1,0 +1,25 @@
+name: Dependencias seguras
+
+# Busca vulnerabilidades conocidas en las librerías que usa SGI. Corre todos los
+# lunes y en cada PR que las cambia. Si encuentra algo, la corrida falla y
+# GitHub manda un mail; la solución es subir la versión en requirements.txt.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 11 * * 1"   # lunes 8:00 de Buenos Aires
+  pull_request:
+    paths: ["backend/requirements*.txt", ".github/workflows/dependencias.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pip-audit
+      - run: pip-audit -r backend/requirements-dev.txt

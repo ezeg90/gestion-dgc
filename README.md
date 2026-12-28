@@ -94,7 +94,7 @@ python -m venv .venv
 .venv\Scripts\activate
 
 # 3. Instalar dependencias
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # 4. Configurar variables de entorno
 copy .env.example .env

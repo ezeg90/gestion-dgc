@@ -1,13 +1,14 @@
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import require_admin
 from app.modules.auditoria.model import Auditoria
-from app.modules.auditoria.schemas import AuditoriaOut
+from app.modules.auditoria.schemas import AlertaOut, AuditoriaOut
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoría"])
 
@@ -46,3 +47,33 @@ def listar_auditoria(
     if request_id:
         q = q.filter(Auditoria.request_id == request_id)
     return q.order_by(Auditoria.fecha.desc()).offset(offset).limit(limit).all()
+
+
+# Qué se considera actividad a mirar: acción -> (nivel, desde cuántas veces, texto)
+ALERTAS = {
+    "usuario.bloqueo": ("alta", 1, "Ingreso bloqueado por contraseñas mal puestas"),
+    "usuario.login_fallido": ("aviso", 10, "Muchos ingresos fallidos"),
+    "usuario.reseteo_password": ("aviso", 1, "Contraseña temporal generada"),
+    "respaldo.descarga": ("aviso", 1, "Copia completa de la base descargada"),
+    "contabilidad.exportar_diario": ("aviso", 10, "Muchas exportaciones del libro diario"),
+}
+
+
+@router.get("/alertas", response_model=List[AlertaOut])
+def alertas(
+    dias: int = Query(7, ge=1, le=90), db: Session = Depends(get_db), _=Depends(require_admin),
+):
+    """Actividad que el administrador debería mirar, agrupada por tipo y usuario. Lo grave primero."""
+    filas = (
+        db.query(Auditoria.accion, Auditoria.usuario_email, func.count(), func.max(Auditoria.fecha))
+        .filter(Auditoria.fecha >= datetime.now(timezone.utc) - timedelta(days=dias),
+                Auditoria.accion.in_(ALERTAS))
+        .group_by(Auditoria.accion, Auditoria.usuario_email).all()
+    )
+    out = []
+    for accion, email, cantidad, ultima in filas:
+        nivel, minimo, texto = ALERTAS[accion]
+        if cantidad >= minimo:
+            out.append(AlertaOut(nivel=nivel, accion=accion, cantidad=cantidad, ultima=ultima,
+                                 texto=f"{texto} ({email})" if email else texto))
+    return sorted(out, key=lambda a: (a.nivel != "alta", -a.ultima.timestamp()))

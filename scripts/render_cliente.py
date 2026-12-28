@@ -90,6 +90,7 @@ def alta(a):
         pg = _req("POST", "/postgres", {
             "name": nombre_db, "ownerId": owner, "plan": "free" if a.plan == "free" else "basic_256mb",
             "version": "16", "region": a.region, "databaseName": "sgi", "databaseUser": "sgi",
+            "ipAllowList": [],  # sin acceso desde internet: solo entra el servicio, por la red interna
         })
         print(f"Base creada: {nombre_db} ({pg['id']}), esperando que esté disponible…")
     _esperar_postgres(pg["id"])

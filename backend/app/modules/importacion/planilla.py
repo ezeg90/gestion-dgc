@@ -8,6 +8,7 @@ import csv
 import io
 import re
 import unicodedata
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -16,6 +17,8 @@ from typing import Dict, List, Optional
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
+
+MAX_DESCOMPRIMIDO = 100 * 1024 * 1024
 
 # (columna, obligatoria, ayuda, ejemplo)
 HOJAS: Dict[str, dict] = {
@@ -207,7 +210,13 @@ def leer_filas(contenido: bytes, nombre_archivo: str, tipo: str) -> List[Fila]:
     columnas = [c[0] for c in HOJAS[tipo]["columnas"]]
     if nombre_archivo.lower().endswith((".xlsx", ".xlsm")):
         try:
+            # Un xlsx es un zip: uno chico puede descomprimirse en gigas y tirar el servidor
+            with zipfile.ZipFile(io.BytesIO(contenido)) as z:
+                if sum(i.file_size for i in z.infolist()) > MAX_DESCOMPRIMIDO:
+                    raise ValueError("El Excel es demasiado grande. Dividilo en varios archivos.")
             wb = load_workbook(io.BytesIO(contenido), data_only=True, read_only=True)
+        except ValueError:
+            raise
         except Exception:
             raise ValueError("No se pudo abrir el Excel. Guardalo como .xlsx y probá de nuevo.")
         ws = _hoja_de(wb, tipo)

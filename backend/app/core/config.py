@@ -61,7 +61,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        origenes = [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        if self.es_produccion:  # los de desarrollo no tienen nada que hacer en un cliente
+            origenes = [o for o in origenes if not o.startswith("http://localhost")]
+        return origenes
 
 
 settings = Settings()

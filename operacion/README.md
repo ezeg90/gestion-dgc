@@ -77,6 +77,16 @@ La tabla vive en `backend/app/core/permisos.py`. Un módulo nuevo se registra en
 - **El único administrador perdió su contraseña**: en la Shell del servicio en
   Render (planes pagos), `python -m app.restablecer_clave email@del.admin`.
 
+- **Límite de peticiones** por IP y por minuto: 600 en la API, 30 en el ingreso y
+  60 en los links compartidos (`backend/app/core/limites.py`).
+- **Avisos**: el administrador ve en *Auditoría* la actividad para mirar de los
+  últimos 7 días, y al entrar se le avisa si hubo un ingreso bloqueado en el día.
+- **Dependencias**: la acción *Dependencias seguras* corre los lunes y falla (con
+  mail de GitHub) si aparece una vulnerabilidad conocida.
+- **Base cerrada a internet**: las altas nuevas nacen sin acceso externo. En las
+  anteriores, revisar base → *Access Control*. Para restaurar desde tu
+  computadora hay que agregar tu IP ahí y sacarla al terminar.
+
 ## Copias de seguridad
 
 Hay dos capas y conviene usar las dos:
