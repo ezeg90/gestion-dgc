@@ -70,6 +70,16 @@ def set_usuario_actual(usuario) -> None:
     ctx["usuario_email"] = getattr(usuario, "email", None)
 
 
+def ip_cliente(scope) -> Optional[str]:
+    """IP de quien hace el pedido. Cloudflare (delante de Render) pisa cf-connecting-ip con
+    la real; el primer valor de x-forwarded-for lo puede inventar quien hace el pedido."""
+    headers = {k.lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+    forwarded = headers.get(b"x-forwarded-for")
+    ip = headers.get(b"cf-connecting-ip") or (
+        forwarded.split(",")[0].strip() if forwarded else (scope.get("client") or (None,))[0])
+    return ip[:64] if ip else None
+
+
 class AuditoriaMiddleware:
     """Middleware ASGI puro: abre el contexto de auditoría de cada request."""
 
@@ -81,13 +91,7 @@ class AuditoriaMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        forwarded = headers.get("x-forwarded-for")
-        # Cloudflare (delante de Render) pisa cf-connecting-ip con la IP real; el primer
-        # valor de x-forwarded-for lo puede inventar quien hace el pedido.
-        ip = headers.get("cf-connecting-ip") or (
-            forwarded.split(",")[0].strip() if forwarded else (scope.get("client") or (None,))[0])
-        ip = ip[:64] if ip else None
+        ip = ip_cliente(scope)
         request_id = str(uuid.uuid4())
 
         token = _contexto.set(_nuevo_contexto(

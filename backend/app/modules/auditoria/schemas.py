@@ -22,3 +22,11 @@ class AuditoriaOut(BaseModel):
     ruta: Optional[str] = None
 
     model_config = {"from_attributes": True}
+
+
+class AlertaOut(BaseModel):
+    nivel: str  # "alta": conviene mirarla ya · "aviso": conviene saberlo
+    accion: str
+    texto: str
+    cantidad: int
+    ultima: datetime

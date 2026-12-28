@@ -1,11 +1,13 @@
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DataError
 
 from app.core.config import settings
 from app.core.auditoria import AuditoriaMiddleware
 from app.core.cabeceras import CabecerasSeguridadMiddleware
+from app.core.limites import LimitePeticionesMiddleware
 from app.core.permisos import autorizar
 from typing import Optional
 
@@ -63,7 +65,13 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
     app.add_middleware(AuditoriaMiddleware)
+    app.add_middleware(LimitePeticionesMiddleware)
     app.add_middleware(CabecerasSeguridadMiddleware, produccion=settings.es_produccion)
+
+    @app.exception_handler(DataError)
+    def dato_invalido(request: Request, exc: DataError):
+        """Un id mal formado o un texto más largo que la columna es un pedido inválido, no una caída."""
+        return JSONResponse({"detail": "Hay un dato con formato inválido o demasiado largo"}, status_code=422)
 
     def incluir(router, modulo: Optional[str] = None):
         """modulo: qué permiso exige (app/core/permisos.py). None: el router resuelve su propio acceso."""

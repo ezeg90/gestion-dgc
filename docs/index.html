@@ -363,7 +363,7 @@ async function iniciarSesion(d){
   await aplicarConfigCliente();
   document.getElementById('login-screen').style.display='none';
   goTo(document.querySelector('.nav-item[data-page="dashboard"]'));
-  if(esAdmin())avisarCopiaVieja();
+  if(esAdmin())avisarAlAdmin();
 }
 function doLogout(motivo){
   TOKEN=null;USUARIO=null;PERMISOS={};window._catArbol=null;
@@ -479,8 +479,18 @@ async function pgAuditoria(){
         <button class="btn btn-primary btn-sm" onclick="cargarAuditoria()">Buscar</button>
       </div>
     </div>
+    <div id="aud-alertas"></div>
     <div id="aud-tabla"><div class="loading-page"><div class="spinner"></div> Cargando…</div></div>`);
-  cargarAuditoria();
+  cargarAuditoria();cargarAlertas();
+}
+async function cargarAlertas(){
+  try{
+    const as=await api('/api/v1/auditoria/alertas'),el=document.getElementById('aud-alertas');
+    if(!el)return;
+    el.innerHTML=as.length?`<div class="stat-card" style="margin-bottom:16px"><div class="stat-label">Para mirar, últimos 7 días</div>
+      ${as.map(a=>`<div style="display:flex;gap:10px;font-size:13px;margin-top:8px"><span style="flex:1;color:${a.nivel==='alta'?'var(--warn)':'inherit'}">${esc(a.texto)}${a.cantidad>1?` · ${a.cantidad} veces`:''}</span><span class="muted">${new Date(a.ultima).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</span></div>`).join('')}</div>`
+      :'<p class="muted" style="font-size:12.5px;margin-bottom:12px">Sin actividad rara en los últimos 7 días.</p>';
+  }catch(e){/* el log se muestra igual */}
 }
 async function cargarAuditoria(){
   const q=new URLSearchParams({limit:'500'});
@@ -3397,6 +3407,13 @@ function mostrarClaveTemporal(u){
 //  COPIA DE SEGURIDAD (solo admin)
 // ══════════════════════════════════════════════════════════════
 const DIAS_COPIA=7;
+async function avisarAlAdmin(){
+  try{
+    const graves=(await api('/api/v1/auditoria/alertas?dias=1')).filter(a=>a.nivel==='alta');
+    if(graves.length){toast(`${graves[0].texto}. Miralo en Auditoría`,'err');return;}
+  }catch(e){/* sigue con la copia */}
+  avisarCopiaVieja();
+}
 async function avisarCopiaVieja(){
   try{const e=await api('/api/v1/respaldo/');if(e.dias===null||e.dias>=DIAS_COPIA)toast(e.dias===null?'Todavía no bajaste ninguna copia de seguridad':`La última copia de seguridad es de hace ${e.dias} días`);}catch(e){/* no es motivo para molestar */}
 }

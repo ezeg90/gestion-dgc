@@ -24,7 +24,7 @@ CLAVE = "una frase bien larga"
 API = "/api/v1"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture  # una app por test: el límite de peticiones cuenta por app
 def app_completa():
     return create_app(ClienteConfig(modulos={"presupuestos": True}))
 
@@ -298,3 +298,57 @@ def test_copia_pide_contrasena_y_se_restaura_completa(admin, como):
         destino.dispose()
         with raiz.connect() as c:
             c.execute(text(f"DROP DATABASE {base}"))
+
+
+# ── Límite de peticiones, alertas y datos inválidos ────────────────────────
+
+def test_limite_de_peticiones_por_ip(monkeypatch):
+    from app.core import limites
+    monkeypatch.setattr(limites.time, "time", lambda: 1_000_000.0)  # sin cambio de minuto en el medio
+    http = TestClient(create_app(ClienteConfig()))
+    a, b = {"cf-connecting-ip": "1.1.1.1"}, {"cf-connecting-ip": "2.2.2.2"}
+    # Cambiar x-forwarded-for no alcanza para esquivarlo
+    codigos = [http.get("/c/inventado", headers={**a, "x-forwarded-for": f"9.9.9.{i}"}).status_code
+               for i in range(61)]
+    assert codigos[:60] == [404] * 60 and codigos[60] == 429
+    r = http.get("/c/inventado", headers=a)
+    assert int(r.headers["retry-after"]) > 0 and r.headers["x-content-type-options"] == "nosniff"
+    assert http.get("/c/inventado", headers=b).status_code == 404
+    assert http.get("/health", headers=a).status_code == 200
+
+
+def test_alertas_para_el_admin(app_completa, admin, como):
+    u = _usuario()
+    http = TestClient(app_completa)
+    for _ in range(5):
+        http.post(f"{API}/usuarios/login", json={"email": u.email, "password": "mala"})
+    r = admin.get(f"{API}/auditoria/alertas")
+    assert r.status_code == 200
+    assert r.json()[0]["nivel"] == "alta"
+    assert any(u.email in a["texto"] for a in r.json() if a["accion"] == "usuario.bloqueo")
+    assert como("administracion").get(f"{API}/auditoria/alertas").status_code == 403
+
+
+def test_dato_invalido_no_rompe_el_servidor(app_completa, admin):
+    http = TestClient(app_completa, raise_server_exceptions=False)
+    http.headers["Authorization"] = admin.headers["Authorization"]
+    assert http.get(f"{API}/clientes/esto-no-es-un-id").status_code == 422
+    assert http.get(f"{API}/clientes/1' OR '1'='1").status_code == 422
+    assert http.post(f"{API}/clientes/", json={"razon_social": "x" * 5000}).status_code == 422
+    assert http.get(f"{API}/clientes/").status_code == 200
+
+
+def test_excel_que_se_infla_se_rechaza(admin):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        with z.open("xl/worksheets/sheet1.xml", "w") as f:
+            for _ in range(101):
+                f.write(b"0" * 1024 * 1024)
+    assert len(buf.getvalue()) < 5 * 1024 * 1024
+    r = admin.post(f"{API}/importacion/productos", files={"archivo": ("bomba.xlsx", buf.getvalue())})
+    assert r.status_code == 422 and "demasiado grande" in r.json()["detail"]
+
+
+def test_localhost_no_entra_por_cors_en_produccion(monkeypatch):
+    monkeypatch.setattr(settings, "RENDER", True)
+    assert not [o for o in settings.cors_origins_list if "localhost" in o]
