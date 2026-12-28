@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "dev"
     # Render la define sola en servicios creados desde el repo (caso DGC)
     RENDER_GIT_COMMIT: str = ""
+    # Render define RENDER=true: aunque falte ENVIRONMENT, se trata como producción
+    RENDER: bool = False
 
     # Carpeta del panel web que sirve la API en /panel
     PANEL_DIR: Path = REPO_ROOT / "docs"
@@ -41,6 +43,14 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: Optional[str] = None
     ADMIN_PASSWORD: Optional[str] = None
     ADMIN_NOMBRE: str = "Administrador"
+
+    @property
+    def es_produccion(self) -> bool:
+        return self.ENVIRONMENT == "production" or self.RENDER
+
+    @property
+    def secret_key_debil(self) -> bool:
+        return len(self.SECRET_KEY) < 32 or self.SECRET_KEY.startswith("cambiar_por")
 
     @property
     def version(self) -> str:

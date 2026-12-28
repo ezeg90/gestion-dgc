@@ -1,10 +1,12 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.auditoria import AuditoriaMiddleware
+from app.core.cabeceras import CabecerasSeguridadMiddleware
+from app.core.permisos import autorizar
 from typing import Optional
 
 from app.core.cliente_config import ClienteConfig, get_cliente_config
@@ -34,6 +36,7 @@ from app.modules.cobros.router import router as cobros_router
 from app.modules.contabilidad.router import router as contabilidad_router
 from app.modules.comprobantes.router import router as comprobantes_router, publico as comprobantes_publico
 from app.modules.importacion.router import router as importacion_router
+from app.modules.respaldo.router import router as respaldo_router
 
 
 def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
@@ -44,8 +47,9 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
         title=f"{cliente.nombre} — API",
         description="API REST para gestión de distribución, clientes y finanzas",
         version="1.0.0",
-        docs_url="/docs" if settings.ENVIRONMENT != "production" else None,
-        redoc_url="/redoc" if settings.ENVIRONMENT != "production" else None,
+        docs_url=None if settings.es_produccion else "/docs",
+        redoc_url=None if settings.es_produccion else "/redoc",
+        openapi_url=None if settings.es_produccion else "/openapi.json",
     )
 
     # CORS: orígenes de la variable CORS_ORIGINS + los del yaml del cliente.
@@ -59,32 +63,41 @@ def create_app(cliente: Optional[ClienteConfig] = None) -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
     app.add_middleware(AuditoriaMiddleware)
+    app.add_middleware(CabecerasSeguridadMiddleware, produccion=settings.es_produccion)
+
+    def incluir(router, modulo: Optional[str] = None):
+        """modulo: qué permiso exige (app/core/permisos.py). None: el router resuelve su propio acceso."""
+        deps = [Depends(autorizar(modulo))] if modulo else []
+        app.include_router(router, prefix="/api/v1", dependencies=deps)
 
     # Núcleo: siempre activo
-    for r in (
-        usuarios_router, clientes_router, categorias_router, productos_router,
-        precios_router, pedidos_router, config_negocio_router, config_cliente_router,
-        auditoria_router, cobros_router, comprobantes_router, importacion_router,
+    for r in (usuarios_router, config_negocio_router, config_cliente_router,
+              auditoria_router, importacion_router, respaldo_router):
+        incluir(r)
+    for r, permiso in (
+        (clientes_router, "clientes"), (categorias_router, "catalogo"), (productos_router, "catalogo"),
+        (precios_router, "catalogo"), (pedidos_router, "pedidos"), (cobros_router, "cobros"),
+        (comprobantes_router, "comprobantes"),
     ):
-        app.include_router(r, prefix="/api/v1")
+        incluir(r, permiso)
 
     app.include_router(comprobantes_publico)  # /c/{token}: comprobante compartido, sin login
 
-    # Módulos opcionales: se activan desde clientes/<id>.yaml
+    # Módulos opcionales: se activan desde clientes/<id>.yaml. módulo -> [(router, permiso)]
     MODULOS = {
-        "remitos": remitos_router,
-        "cuentas_corrientes": cuentas_router,
-        "cheques": (cheques_router, cheques_recibidos_router),
-        "proveedores": proveedores_router,
-        "gastos": gastos_router,
-        "reportes": reportes_router,
-        "presupuestos": presupuestos_router,
-        "contabilidad": contabilidad_router,
+        "remitos": [(remitos_router, "remitos")],
+        "cuentas_corrientes": [(cuentas_router, "cuentas")],
+        "cheques": [(cheques_router, "cheques_emitidos"), (cheques_recibidos_router, "cheques_recibidos")],
+        "proveedores": [(proveedores_router, "proveedores")],
+        "gastos": [(gastos_router, "gastos")],
+        "reportes": [(reportes_router, "reportes")],
+        "presupuestos": [(presupuestos_router, "presupuestos")],
+        "contabilidad": [(contabilidad_router, "contabilidad")],
     }
     for nombre, routers in MODULOS.items():
         if cliente.modulo_activo(nombre):
-            for r in routers if isinstance(routers, tuple) else (routers,):
-                app.include_router(r, prefix="/api/v1")
+            for r, permiso in routers:
+                incluir(r, permiso)
 
     # Panel web servido por la misma API (sin hosting aparte ni CORS)
     if (settings.PANEL_DIR / "index.html").is_file():

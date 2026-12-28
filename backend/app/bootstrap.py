@@ -48,6 +48,7 @@ def crear_admin_inicial() -> None:
             email=settings.ADMIN_EMAIL,
             password_hash=hash_password(settings.ADMIN_PASSWORD),
             rol="admin",
+            clave_temporal=True,  # ADMIN_PASSWORD queda a la vista en Render: se cambia al entrar
         ))
         db.commit()
         log.warning("Usuario administrador inicial creado: %s", settings.ADMIN_EMAIL)
@@ -57,6 +58,8 @@ def crear_admin_inicial() -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
+    if settings.es_produccion and settings.secret_key_debil:
+        log.warning("SECRET_KEY es corta o es la del ejemplo: cambiala en Render por una aleatoria de 32+ caracteres")
     migrar()
     crear_admin_inicial()
 

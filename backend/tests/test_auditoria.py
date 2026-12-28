@@ -68,7 +68,7 @@ def _eventos(db, **filtros):
 
 
 def test_login_ok_y_fallido_quedan_registrados(client, db):
-    u = _crear_usuario("operador")
+    u = _crear_usuario("ventas")
     _login(client, u.email)
     ok = _eventos(db, accion="usuario.login", entidad_id=str(u.id))
     assert len(ok) == 1 and ok[0].usuario_email == u.email
@@ -148,7 +148,7 @@ def test_password_nunca_se_guarda(client, admin, db):
     _, headers = admin
     email = f"nuevo-{uuid.uuid4().hex[:8]}@ejemplo-dgc.com.ar"
     r = client.post("/api/v1/usuarios/", headers=headers,
-                    json={"nombre": "Nuevo", "email": email, "password": PASSWORD, "rol": "operador"})
+                    json={"nombre": "Nuevo", "email": email, "password": PASSWORD, "rol": "ventas"})
     assert r.status_code == 201, r.text
     alta = _eventos(db, entidad="usuarios", entidad_id=r.json()["id"], accion="alta")
     assert alta[0].cambios["password_hash"] == "***"
@@ -160,7 +160,7 @@ def test_consulta_solo_admin(client, admin):
     assert r.status_code == 200
     assert all(e["entidad"] == "clientes" for e in r.json())
 
-    operador = _crear_usuario("operador")
+    operador = _crear_usuario("ventas")
     r = client.get("/api/v1/auditoria/", headers=_login(client, operador.email))
     assert r.status_code == 403
 

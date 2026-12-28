@@ -83,7 +83,11 @@ class AuditoriaMiddleware:
 
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
         forwarded = headers.get("x-forwarded-for")
-        ip = forwarded.split(",")[0].strip() if forwarded else (scope.get("client") or (None,))[0]
+        # Cloudflare (delante de Render) pisa cf-connecting-ip con la IP real; el primer
+        # valor de x-forwarded-for lo puede inventar quien hace el pedido.
+        ip = headers.get("cf-connecting-ip") or (
+            forwarded.split(",")[0].strip() if forwarded else (scope.get("client") or (None,))[0])
+        ip = ip[:64] if ip else None
         request_id = str(uuid.uuid4())
 
         token = _contexto.set(_nuevo_contexto(
